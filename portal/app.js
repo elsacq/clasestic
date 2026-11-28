@@ -205,11 +205,17 @@ function renderStudentVideo(video) {
         <button class="button primary" type="button" data-open-video="${escapeHtml(video.id)}">Abrir vídeo</button>
         ${video.has_exercise ? `<button class="button secondary" type="button" data-download-exercise="${escapeHtml(video.id)}">Descargar ${escapeHtml(video.exercise_filename || 'Excel de ejercicios')}</button>` : ''}
       </div>
-      ${isAdminPreview ? '' : `<form class="submission-form" data-submit-exercise="${escapeHtml(video.id)}">
+      ${!isAdminPreview && submissions.length
+    ? '<p class="submission-sent" role="status">Ya has enviado un ejercicio para esta clase. No hace falta volver a entregarlo.</p>'
+    : ''}
+      ${isAdminPreview || submissions.length ? '' : `<form class="submission-form" data-submit-exercise="${escapeHtml(video.id)}">
         <label>Subir ejercicios terminados (.xls o .xlsx)
           <input type="file" name="exercise" accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required />
         </label>
-        <button class="button secondary" type="submit">Entregar</button>
+        <div class="submission-form-actions">
+          <button class="button secondary" type="submit">Entregar</button>
+          <span class="submission-upload-status" role="status"></span>
+        </div>
       </form>`}
       ${!isAdminPreview && submissions.length ? `<div class="submission-list"><strong>Tus entregas y correcciones</strong>${submissions.map(renderStudentSubmission).join('')}</div>` : ''}
     </article>`;
@@ -294,48 +300,119 @@ async function submitExercise(event) {
   event.preventDefault();
   const form = event.target;
   const videoId = form.dataset.submitExercise;
+  const status = form.querySelector('.submission-upload-status');
+  const submitButton = form.querySelector('button[type="submit"]');
   const file = form.elements.exercise.files[0];
+  if (portalSubmissions.some(item => item.video_id === videoId)) {
+    await loadStudentContent();
+    setMessage('portal-content-message', 'Ya has enviado un ejercicio para esta clase. No se ha enviado otra entrega.');
+    return;
+  }
+  if (form.dataset.submitting === 'true') return;
   if (!file || !/\.(xlsx|xls)$/i.test(file.name) || file.size > MAX_FILE_SIZE) {
-    setMessage('portal-content-message', 'Selecciona un Excel .xls o .xlsx de hasta 25 MB.', true);
+    status.textContent = 'Selecciona un Excel .xls o .xlsx de hasta 25 MB.';
     return;
   }
+  form.dataset.submitting = 'true';
+  form.elements.exercise.disabled = true;
+  submitButton.disabled = true;
+  submitButton.textContent = 'Enviando…';
+  status.textContent = 'Subiendo y guardando tu ejercicio…';
   const filePath = `submissions/${currentUser.id}/${videoId}/${crypto.randomUUID()}-${safeFileName(file.name)}`;
-  const upload = await client.storage.from(FILE_BUCKET).upload(filePath, file, {
-    cacheControl: '3600',
-    contentType: file.type || 'application/octet-stream',
-    upsert: false,
-  });
-  if (upload.error) {
-    setMessage('portal-content-message', `No se pudo subir el ejercicio: ${upload.error.message}`, true);
-    return;
+  let uploaded = false;
+  let recorded = false;
+  try {
+    const upload = await client.storage.from(FILE_BUCKET).upload(filePath, file, {
+      cacheControl: '3600',
+      contentType: file.type || 'application/octet-stream',
+      upsert: false,
+    });
+    if (upload.error) throw new Error(`No se pudo subir el ejercicio: ${upload.error.message}`);
+    uploaded = true;
+
+    const submissionId = crypto.randomUUID();
+    const inserted = await client.from('student_submissions').insert({
+      id: submissionId,
+      video_id: videoId,
+      student_id: currentStudent.student_id,
+      file_path: filePath,
+      file_name: file.name,
+    });
+    if (inserted.error) {
+      if (inserted.error.code === '23505') {
+        const cleanup = await client.storage.from(FILE_BUCKET).remove([filePath]);
+        if (cleanup.error) console.error('No se pudo limpiar el Excel duplicado:', cleanup.error);
+        uploaded = false;
+        await loadStudentContent();
+        setMessage('portal-content-message', 'Ya has enviado un ejercicio para esta clase. No se ha enviado otra entrega.');
+        return;
+      }
+      throw new Error(`No se pudo registrar el ejercicio: ${inserted.error.message}`);
+    }
+    recorded = true;
+    submitButton.textContent = 'Guardado';
+    status.textContent = 'Ejercicio guardado. Enviando aviso a la academia…';
+
+    let notificationError = '';
+    try {
+      const notification = await client.functions.invoke('notify-submission', {
+        body: { submission_id: submissionId },
+      });
+      if (notification.error) notificationError = await functionErrorMessage(notification.error);
+    } catch (error) {
+      notificationError = error.message || 'No se pudo confirmar el envío del aviso.';
+    }
+    let refreshError = null;
+    try {
+      await loadStudentContent();
+    } catch (error) {
+      refreshError = error;
+      console.error('La entrega se guardó, pero no se pudo actualizar la lista:', error);
+    }
+    if (refreshError) {
+      form.elements.exercise.disabled = true;
+      submitButton.disabled = true;
+      submitButton.textContent = 'Ya enviado';
+      status.textContent = 'Tu ejercicio está guardado. Recarga el portal para ver el estado actualizado.';
+    }
+    if (notificationError) {
+      setMessage(
+        'portal-content-message',
+        `Ejercicio enviado correctamente, pero no se pudo enviar el aviso por email: ${notificationError}${refreshError ? ' Recarga el portal para ver el estado actualizado.' : ''}`,
+        true,
+      );
+      return;
+    }
+    if (refreshError) {
+      setMessage('portal-content-message', 'Ejercicio enviado correctamente. Recarga el portal para ver el estado actualizado.');
+      return;
+    }
+    setMessage('portal-content-message', 'Ejercicio enviado correctamente. Ya aparece en tus entregas y se ha avisado a la academia.');
+  } catch (error) {
+    if (recorded) {
+      try {
+        await loadStudentContent();
+      } catch (refreshError) {
+        console.error('La entrega se guardó, pero no se pudo actualizar la lista:', refreshError);
+      }
+      form.elements.exercise.disabled = true;
+      submitButton.disabled = true;
+      submitButton.textContent = 'Ya enviado';
+      status.textContent = 'Tu ejercicio está guardado. Recarga el portal para ver el estado actualizado.';
+      setMessage('portal-content-message', 'El ejercicio se guardó correctamente. Recarga el portal para ver el estado actualizado.');
+      return;
+    }
+    if (uploaded) {
+      const cleanup = await client.storage.from(FILE_BUCKET).remove([filePath]);
+      if (cleanup.error) console.error('No se pudo limpiar un archivo de ejercicio no registrado:', cleanup.error);
+    }
+    status.textContent = error.message || 'No se pudo enviar el ejercicio.';
+    form.elements.exercise.disabled = false;
+    submitButton.disabled = false;
+    submitButton.textContent = 'Entregar';
+  } finally {
+    delete form.dataset.submitting;
   }
-  const submissionId = crypto.randomUUID();
-  const inserted = await client.from('student_submissions').insert({
-    id: submissionId,
-    video_id: videoId,
-    student_id: currentStudent.student_id,
-    file_path: filePath,
-    file_name: file.name,
-  });
-  if (inserted.error) {
-    const cleanup = await client.storage.from(FILE_BUCKET).remove([filePath]);
-    if (cleanup.error) console.error('No se pudo limpiar una entrega que no quedó registrada:', cleanup.error);
-    setMessage('portal-content-message', `No se pudo registrar la entrega: ${inserted.error.message}`, true);
-    return;
-  }
-  const notification = await client.functions.invoke('notify-submission', {
-    body: { submission_id: submissionId },
-  });
-  await loadStudentContent();
-  if (notification.error) {
-    setMessage(
-      'portal-content-message',
-      `Ejercicio entregado correctamente, pero no se pudo enviar el aviso por email: ${await functionErrorMessage(notification.error)}`,
-      true,
-    );
-    return;
-  }
-  setMessage('portal-content-message', 'Ejercicio entregado correctamente. Se ha enviado el aviso por email.');
 }
 
 async function restorePortalSession() {

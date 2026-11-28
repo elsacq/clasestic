@@ -17,11 +17,12 @@ El portal separa la aplicación privada de gestión (datos locales y copia cifra
    Esta clave es pública y está limitada por las políticas RLS de la base de datos. **No pongas la `service_role` key en `config.js`, HTML, JavaScript del navegador ni en GitHub.**
 3. En **SQL Editor**, ejecuta el contenido de `supabase/migrations/202611250001_portal.sql`.
 4. Después, ejecuta `supabase/migrations/202611260001_video_multiple_groups.sql`. Crea la relación de vídeos con varios grupos y conserva las asignaciones existentes. Si el portal ya estaba instalado, no vuelvas a ejecutar la migración inicial.
-5. En **Authentication → Sign In / Providers**, habilita Google. Configura el OAuth Client ID y Client Secret en el panel de Supabase; no los incluyas en el repositorio. En Google Cloud, configura como callback URL la dirección que muestra Supabase en la configuración del proveedor.
-6. En **Authentication → URL Configuration**, configura:
+5. Ejecuta `supabase/migrations/202611280001_one_submission_per_video.sql`. Impide que un alumno registre más de una entrega por vídeo, también si pulsa varias veces o manda solicitudes simultáneas. Conserva las entregas existentes; si ya hay duplicados, seguirán visibles, pero no se aceptarán nuevas entregas para ese alumno y vídeo.
+6. En **Authentication → Sign In / Providers**, habilita Google. Configura el OAuth Client ID y Client Secret en el panel de Supabase; no los incluyas en el repositorio. En Google Cloud, configura como callback URL la dirección que muestra Supabase en la configuración del proveedor.
+7. En **Authentication → URL Configuration**, configura:
    - Site URL: `https://elsacq.github.io/clasestic/`
    - Redirect URLs: `https://elsacq.github.io/clasestic/` y `https://elsacq.github.io/clasestic/portal/`
-7. Despliega las Edge Functions desde una terminal con Supabase CLI:
+8. Despliega las Edge Functions desde una terminal con Supabase CLI:
 
    ```text
    supabase login
@@ -34,7 +35,7 @@ El portal separa la aplicación privada de gestión (datos locales y copia cifra
 
    Las funciones usan las variables de entorno que Supabase proporciona a Edge Functions, incluida `SUPABASE_SERVICE_ROLE_KEY`. Esa clave solo se usa en servidor.
    Si ya tenías desplegada `record-access`, vuelve a desplegarla después de aplicar la migración para que compruebe el acceso a través de todos los grupos del vídeo.
-8. Para los avisos de entregas, crea una cuenta gratuita en Resend, verifica tu correo y crea una API key. En Supabase configura estos secretos (sustituye los valores de ejemplo):
+9. Para los avisos de entregas, crea una cuenta gratuita en Resend, verifica tu correo y crea una API key. En Supabase configura estos secretos (sustituye los valores de ejemplo):
 
    ```text
    supabase secrets set RESEND_API_KEY=re_TU_API_KEY NOTIFICATION_EMAIL=tu-correo@ejemplo.com
@@ -42,7 +43,7 @@ El portal separa la aplicación privada de gestión (datos locales y copia cifra
    ```
 
    `NOTIFICATION_EMAIL` recibe un aviso cada vez que un alumno entrega un Excel y debe ser el correo verificado de tu cuenta de Resend si usas el remitente de prueba predeterminado (`Academia TIC <onboarding@resend.dev>`). No hace falta tener dominio propio para enviar avisos solo a ese correo. Para enviar a otros destinatarios, verifica un dominio en Resend y configura además `RESEND_FROM_EMAIL`, por ejemplo `Academia TIC <avisos@tu-dominio-verificado.es>`. El plan gratuito incluye 3.000 emails al mes y un máximo de 100 al día; consulta [sus límites actuales](https://resend.com/pricing). No guardes la API key en el repositorio ni en archivos del portal.
-9. Tras desplegar la función y publicar la aplicación de gestión, inicia sesión como administradora, abre **Vídeos → Ejercicios entregados** y pulsa **Enviar email de prueba**. Esto verifica el envío sin crear una entrega ficticia.
+10. Tras desplegar la función y publicar la aplicación de gestión, inicia sesión como administradora, abre **Vídeos → Ejercicios entregados** y pulsa **Enviar email de prueba**. Esto verifica el envío sin crear una entrega ficticia.
 
 ## 2. Publicar en GitHub Pages
 
