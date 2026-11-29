@@ -210,6 +210,19 @@ body {
   font-size: 0.95rem;
 }
 
+.videos-admin-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.videos-admin-nav button.active {
+  background: var(--primary);
+  color: var(--white);
+}
+.videos-admin-view[hidden],
+.videos-admin-view.hidden { display: none; }
+
 .portal-admin-toolbar, .video-admin-card, .portal-account-row, .video-admin-actions {
   display: flex;
   align-items: center;
@@ -252,6 +265,18 @@ body {
 .video-submission-card { display: flex; flex-direction: column; gap: 10px; }
 .video-submission-heading { display: flex; flex-direction: column; gap: 3px; }
 .video-submission-heading small { font-size: 0.72rem; }
+.tutoring-request-list { display: flex; flex-direction: column; }
+.tutoring-request-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.8fr) minmax(120px, 0.8fr) minmax(180px, 1.4fr) minmax(90px, 0.5fr);
+  gap: 10px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--gray-100);
+  font-size: 0.82rem;
+}
+.tutoring-request-row span,
+.tutoring-request-row small { color: var(--gray-500); overflow-wrap: anywhere; }
 .grade-field { display: flex; align-items: center; gap: 6px; color: var(--gray-600); font-size: 0.8rem; }
 .grade-field input { width: 90px; }
 
@@ -1048,6 +1073,7 @@ input::placeholder { color: var(--gray-400); }
 @media (max-width: 639px) {
   .portal-activity-row { grid-template-columns: 1fr; gap: 3px; }
   .portal-admin-toolbar, .video-admin-card { align-items: flex-start; flex-direction: column; }
+  .tutoring-request-row { grid-template-columns: 1fr; gap: 3px; }
 }
 
 /* =============================================

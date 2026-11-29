@@ -151,6 +151,7 @@ async function loadAdminVideos() {
 
   renderAdminVideos(portalVideos, groups);
   renderVideoSubmissions(submissionsResult.data || [], groups);
+  renderWeeklyTutoringRequests(submissionsResult.data || [], groups);
   renderPortalActivity(activityResult.data || [], groups);
 }
 
@@ -234,6 +235,51 @@ function renderVideoSubmissions(submissions, groups) {
   }).join('');
 }
 
+function renderWeeklyTutoringRequests(submissions, groups) {
+  const list = document.getElementById('weekly-tutoring-requests-list');
+  const requests = submissions.filter(submission => submission.weekly_tutoring_requested);
+  if (!requests.length) {
+    list.innerHTML = '<p class="form-hint">Todavía no hay solicitudes de tutoría.</p>';
+    return;
+  }
+  const students = new Map(window.App.state.students.map(student => [student.id, student]));
+  const videos = new Map(portalVideos.map(video => [video.id, video]));
+  const groupNames = new Map(groups.map(group => [group.id, group.name]));
+  const activeGroups = window.App.state.groups.filter(group => group.active !== false);
+  list.innerHTML = `<div class="tutoring-request-list">${requests.map(submission => {
+    const student = students.get(submission.student_id);
+    const video = videos.get(submission.video_id);
+    const videoGroupIds = new Set(video?.group_ids || []);
+    const studentGroupNames = activeGroups
+      .filter(group => videoGroupIds.has(group.id) && (group.studentIds || []).includes(submission.student_id))
+      .map(group => groupNames.get(group.id) || group.name);
+    const groupsLabel = studentGroupNames.length
+      ? studentGroupNames.join(', ')
+      : 'Grupo no identificado; revisa la asignación del alumno y el vídeo';
+    return `<article class="tutoring-request-row">
+      <strong>${window.App.escHtml(student?.name || 'Alumno no encontrado')}</strong>
+      <span>${window.App.escHtml(groupsLabel)}</span>
+      <span>${window.App.escHtml(video?.title || 'Vídeo eliminado')} · ${window.App.escHtml(submission.file_name)}</span>
+      <small>${window.App.fmtDate(submission.uploaded_at?.slice(0, 10) || '')}</small>
+    </article>`;
+  }).join('')}</div>`;
+}
+
+function setVideosAdminView(view) {
+  const isSubmissionsView = view === 'submissions';
+  const managementPanel = document.getElementById('videos-management-view');
+  const submissionsPanel = document.getElementById('videos-submissions-view');
+  managementPanel.classList.toggle('hidden', isSubmissionsView);
+  submissionsPanel.classList.toggle('hidden', !isSubmissionsView);
+  managementPanel.setAttribute('aria-hidden', String(isSubmissionsView));
+  submissionsPanel.setAttribute('aria-hidden', String(!isSubmissionsView));
+  document.querySelectorAll('[data-videos-admin-view]').forEach(button => {
+    const isActive = button.dataset.videosAdminView === view;
+    button.classList.toggle('active', isActive);
+    button.setAttribute('aria-selected', String(isActive));
+  });
+}
+
 function getPortalEligibleStudents() {
   const groupedStudentIds = new Set(window.App.state.groups
     .filter(group => group.active !== false)
@@ -281,6 +327,7 @@ function resetVideoForm() {
 function editVideo(videoId) {
   const video = portalVideos.find(item => item.id === videoId);
   if (!video) return;
+  setVideosAdminView('management');
   document.getElementById('video-id').value = video.id;
   Array.from(document.getElementById('video-groups').options).forEach(option => {
     option.selected = video.group_ids.includes(option.value);
@@ -649,11 +696,29 @@ window.App.renderVideos = async function() {
 };
 
 window.App.initVideoEvents = function() {
+  setVideosAdminView('management');
   const client = getPortalClient();
   if (!client) {
     document.getElementById('videos-config-warning').classList.remove('hidden');
     return;
   }
+  document.querySelectorAll('[data-videos-admin-view]').forEach(button => {
+    button.addEventListener('click', () => setVideosAdminView(button.dataset.videosAdminView));
+    button.addEventListener('keydown', event => {
+      const buttons = Array.from(document.querySelectorAll('[data-videos-admin-view]'));
+      const index = buttons.indexOf(button);
+      let nextIndex = index;
+      if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (index + 1) % buttons.length;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (index - 1 + buttons.length) % buttons.length;
+      if (event.key === 'Home') nextIndex = 0;
+      if (event.key === 'End') nextIndex = buttons.length - 1;
+      if (nextIndex !== index) {
+        event.preventDefault();
+        buttons[nextIndex].focus();
+        setVideosAdminView(buttons[nextIndex].dataset.videosAdminView);
+      }
+    });
+  });
   document.getElementById('videos-admin-login-form').addEventListener('submit', signInVideoAdmin);
   document.getElementById('video-form').addEventListener('submit', saveVideo);
   document.getElementById('btn-video-cancel-edit').addEventListener('click', resetVideoForm);
