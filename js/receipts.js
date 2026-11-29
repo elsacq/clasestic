@@ -16,7 +16,7 @@ function nextInvoiceNumber(year) {
 }
 
 function noticeMonth(r) {
-  return r.monthlyItems?.[0]?.month || (r.generatedAt || window.App.todayStr()).substring(0, 7);
+  return r.monthlyItems?.[0]?.month || r.receiptMonth || (r.generatedAt || window.App.todayStr()).substring(0, 7);
 }
 
 function receiptTitle(r) {
@@ -72,8 +72,16 @@ function isAdvanceBilled(s, c) {
   return isGroupMonthBilled(s, c.groupId, c.date.substring(0, 7));
 }
 
-function isReceiptDateEligible(c, today) {
-  return c.date <= today || c.date.substring(0, 7) === today.substring(0, 7);
+function getReceiptTargetMonth() {
+  return document.getElementById('receipt-generation-month')?.value || window.App.todayStr().substring(0, 7);
+}
+
+function isReceiptDateEligible(c, today, targetMonth = getReceiptTargetMonth()) {
+  if (!c.date) return false;
+  if (targetMonth === today.substring(0, 7)) {
+    return c.date <= today || c.date.substring(0, 7) === targetMonth;
+  }
+  return c.date.substring(0, 7) === targetMonth;
 }
 
 window.App.generateReceipt = function(studentId) {
@@ -81,11 +89,12 @@ window.App.generateReceipt = function(studentId) {
   if (!s) return;
 
   const today = window.App.todayStr();
+  const targetMonth = getReceiptTargetMonth();
   const billedClassIds = new Set();
   (s.receipts || []).filter(r => r.status !== 'cancelled')
     .forEach(r => (r.classIds || []).forEach(id => billedClassIds.add(id)));
   const unbilledClasses = window.App.state.classes.filter(
-    c => isReceiptDateEligible(c, today) && c.studentIds.includes(studentId) && !c.individualBonusId &&
+    c => isReceiptDateEligible(c, today, targetMonth) && c.studentIds.includes(studentId) && !c.individualBonusId &&
       !billedClassIds.has(c.id) && !isAdvanceBilled(s, c)
   );
   if (unbilledClasses.length === 0) {
@@ -98,16 +107,17 @@ window.App.generateReceipt = function(studentId) {
     window.App.confirmAction(
       'Ya existe un recibo pendiente',
       `${s.name} ya tiene un recibo sin descargar. ¿Generar uno nuevo de todas formas?`,
-      () => doGenerateReceipt(s)
+      () => doGenerateReceipt(s, false, targetMonth)
     );
   } else {
-    doGenerateReceipt(s);
+    doGenerateReceipt(s, false, targetMonth);
   }
 }
 
 // Generate receipts for all students with unbilled classes
 window.App.generateAllReceipts = function() {
   const today = window.App.todayStr();
+  const targetMonth = getReceiptTargetMonth();
   
   // Find students with unbilled classes
   const studentsWithUnbilled = window.App.state.students.filter(s => {
@@ -120,9 +130,9 @@ window.App.generateAllReceipts = function() {
       }
     });
     
-    // Check if student has unbilled classes through the end of the current month
+    // Include overdue classes for the current month, or scheduled classes in the selected month.
     const unbilledClasses = window.App.state.classes.filter(c => 
-      isReceiptDateEligible(c, today) &&
+      isReceiptDateEligible(c, today, targetMonth) &&
       c.studentIds.includes(s.id) && 
       !c.individualBonusId &&
       !billedClassIds.has(c.id) &&
@@ -139,12 +149,12 @@ window.App.generateAllReceipts = function() {
   
   window.App.confirmAction(
     'Generar recibos automáticamente',
-    `Se generarán recibos para ${studentsWithUnbilled.length} alumno(s) con clases pendientes de facturar. ¿Continuar?`,
-    () => processGenerateAllReceipts(studentsWithUnbilled)
+    `Se generarán recibos de ${getMonthLabel(targetMonth)} para ${studentsWithUnbilled.length} alumno(s) con clases pendientes de facturar. ¿Continuar?`,
+    () => processGenerateAllReceipts(studentsWithUnbilled, targetMonth)
   );
 }
 
-function processGenerateAllReceipts(students) {
+function processGenerateAllReceipts(students, targetMonth) {
   let generated = 0;
   let skipped = 0;
   
@@ -156,7 +166,7 @@ function processGenerateAllReceipts(students) {
     }
     
     // Generate receipt for this student
-    const result = doGenerateReceipt(s, true); // true = silent mode
+    const result = doGenerateReceipt(s, true, targetMonth); // true = silent mode
     if (result) generated++;
   });
   
@@ -164,9 +174,9 @@ function processGenerateAllReceipts(students) {
   window.App.renderCurrentTab();
   
   if (generated > 0 && skipped === 0) {
-    window.App.showToast(`✓ ${generated} recibo(s) generado(s) automáticamente`, 'success');
+    window.App.showToast(`✓ ${generated} recibo(s) de ${getMonthLabel(targetMonth)} generado(s) automáticamente`, 'success');
   } else if (generated > 0) {
-    window.App.showToast(`${generated} generado(s), ${skipped} omitido(s) (ya tenían recibos pendientes)`, 'info');
+    window.App.showToast(`${generated} de ${getMonthLabel(targetMonth)} generado(s), ${skipped} omitido(s) (ya tenían recibos pendientes)`, 'info');
   } else {
     window.App.showToast('No se generó ningún recibo (todos tenían recibos pendientes)', 'info');
   }
@@ -476,9 +486,8 @@ function hasMonthlyFeeOverride(group) {
     Number.isFinite(Number(group.monthlyFeeOverride));
 }
 
-function doGenerateReceipt(s, silent = false) {
+function doGenerateReceipt(s, silent = false, targetMonth = getReceiptTargetMonth()) {
 
-  // Get unbilled classes through the end of the current month
   const today = window.App.todayStr();
   const billedClassIds = new Set();
   
@@ -489,9 +498,8 @@ function doGenerateReceipt(s, silent = false) {
     }
   });
   
-  // Get unbilled classes through the end of the current month
   const classesToBill = window.App.state.classes
-    .filter(c => isReceiptDateEligible(c, today) && c.studentIds.includes(s.id) && !c.individualBonusId &&
+    .filter(c => isReceiptDateEligible(c, today, targetMonth) && c.studentIds.includes(s.id) && !c.individualBonusId &&
       !billedClassIds.has(c.id) && !isAdvanceBilled(s, c))
     .map(c => c.id);
   
@@ -508,6 +516,7 @@ function doGenerateReceipt(s, silent = false) {
     id:          window.App.uid(),
     number:      null,
     generatedAt: window.App.todayStr(),
+    receiptMonth: targetMonth,
     amount:      amount,
     classIds:    classesToBill,  // Track which classes are being billed
     status:      'pending',  // pending | sent | paid
@@ -1121,31 +1130,25 @@ window.App.downloadAllReceiptPdfs = function() {
 
 // Render receipts panel (all receipts grouped by student)
 window.App.renderReceipts = function() {
-  // Populate month filter with available months from receipts (last 12 months only)
+  // Populate the month filter with available notice months, including future scheduled receipts.
   const monthSet = new Set();
   window.App.state.students.forEach(s => {
     (s.receipts || []).forEach(r => {
-      if (r.generatedAt) {
-        const [year, month] = r.generatedAt.split('-');
-        monthSet.add(`${year}-${month}`);
-      }
+      monthSet.add(noticeMonth(r));
     });
   });
   
-  // Get current year-month and calculate 12 months back
+  // Keep the filter bounded while allowing receipts to be prepared up to a year ahead.
   const now = new Date();
-  const currentYearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  
-  const last12Months = [];
-  for (let i = 0; i < 12; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+  const availableRange = [];
+  for (let i = -12; i <= 12; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
     const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    last12Months.push(ym);
+    availableRange.push(ym);
   }
   
-  // Filter to only include months that exist in receipts AND are in last 12 months
   const availableMonths = Array.from(monthSet)
-    .filter(ym => last12Months.includes(ym))
+    .filter(ym => availableRange.includes(ym))
     .sort()
     .reverse(); // Most recent first
   
@@ -1201,11 +1204,7 @@ window.App.applyReceiptFilters = function() {
       
       // Apply month filter first
       if (monthFilter) {
-        receipts = receipts.filter(r => {
-          if (!r.generatedAt) return false;
-          const receiptMonth = r.generatedAt.substring(0, 7); // Get YYYY-MM
-          return receiptMonth === monthFilter;
-        });
+        receipts = receipts.filter(r => noticeMonth(r) === monthFilter);
       }
       
       // Apply status filter
@@ -1584,6 +1583,12 @@ function sleep(ms) {
 
 // Initialize receipt events
 window.App.initReceiptEvents = function() {
+  const receiptMonthInput = document.getElementById('receipt-generation-month');
+  if (receiptMonthInput) {
+    receiptMonthInput.value = window.App.todayStr().substring(0, 7);
+    receiptMonthInput.addEventListener('change', window.App.renderCurrentTab);
+  }
+
   const btnGenerateAll = document.getElementById('btn-generate-all-receipts');
   if (btnGenerateAll) {
     btnGenerateAll.addEventListener('click', window.App.generateAllReceipts);
