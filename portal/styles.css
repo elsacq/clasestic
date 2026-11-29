@@ -65,9 +65,12 @@ select, input[type="file"] { width: 100%; padding: 10px; border: 1px solid #d1d5
 .video-password { padding: 7px 10px; border-radius: 7px; color: #374151; background: #f3f4f6; font-size: .85rem; }
 .submission-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
 .submission-form label { display: grid; gap: 6px; color: #4b5563; font-size: .84rem; font-weight: 600; }
-.submission-form-actions { display: grid; justify-items: start; gap: 6px; }
+.submission-form .submission-tutoring-option { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 8px; }
+.submission-tutoring-option input { width: auto; margin: 3px 0 0; }
+.submission-form-actions { grid-column: 1 / -1; display: grid; justify-items: start; gap: 6px; }
 .submission-upload-status { color: var(--muted); font-size: .82rem; }
 .submission-sent { margin: 16px 0 0; padding: 10px 12px; border-radius: 8px; color: #166534; background: #f0fdf4; font-size: .9rem; }
+.submission-tutoring-requested { margin: 6px 0 0; color: #6d28d9; font-weight: 600; }
 .submission-list { margin-top: 12px; }
 .submission-item { margin-top: 8px; padding: 10px 12px; border-radius: 8px; background: #f9fafb; font-size: .85rem; }
 .submission-item strong { color: #1f2937; }

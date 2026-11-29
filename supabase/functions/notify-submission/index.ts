@@ -90,7 +90,7 @@ Deno.serve(async request => {
   if (!profile.data) return jsonResponse({ error: "La cuenta no está vinculada a un alumno." }, 403);
 
   const submissionResult = await service.from("student_submissions")
-    .select("id,video_id,student_id,file_name,uploaded_at")
+    .select("id,video_id,student_id,file_name,uploaded_at,weekly_tutoring_requested")
     .eq("id", body.submission_id)
     .eq("student_id", profile.data.student_id)
     .maybeSingle();
@@ -122,6 +122,7 @@ Deno.serve(async request => {
   const studentName = studentResult.data.name;
   const videoTitle = videoResult.data.title;
   const fileName = submission.file_name;
+  const requestedTutoring = submission.weekly_tutoring_requested;
   const uploadedAt = new Date(submission.uploaded_at).toLocaleString("es-ES", { timeZone: "Europe/Madrid" });
   return sendEmail(
     apiKey,
@@ -133,6 +134,7 @@ Deno.serve(async request => {
       `Clase: ${videoTitle}`,
       `Archivo: ${fileName}`,
       `Fecha: ${uploadedAt}`,
+      `Tutoría semanal solicitada: ${requestedTutoring ? "Sí" : "No"}`,
       "",
       "Entra en la aplicación de gestión → Vídeos → Ejercicios entregados para descargarlo y corregirlo.",
     ].join("\n"),
@@ -141,6 +143,7 @@ Deno.serve(async request => {
         <p><strong>Clase:</strong> ${escapeHtml(videoTitle)}</p>
         <p><strong>Archivo:</strong> ${escapeHtml(fileName)}</p>
         <p><strong>Fecha:</strong> ${escapeHtml(uploadedAt)}</p>
+        <p><strong>Tutoría semanal solicitada:</strong> ${requestedTutoring ? "Sí" : "No"}</p>
         <p>Entra en la aplicación de gestión → Vídeos → Ejercicios entregados para descargarlo y corregirlo.</p>`,
     `exercise-submission/${submission.id}`,
   );

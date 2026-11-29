@@ -88,7 +88,7 @@ async function loadStudentContent(previewGroupId = '') {
     isPreview
       ? Promise.resolve({ data: [], error: null })
       : client.from('student_submissions')
-        .select('id,video_id,file_name,uploaded_at,grade,feedback')
+        .select('id,video_id,file_name,uploaded_at,grade,feedback,weekly_tutoring_requested')
         .order('uploaded_at', { ascending: false }),
   ]);
   const error = groupsResult.error || videosResult.error || submissionsResult.error;
@@ -212,6 +212,10 @@ function renderStudentVideo(video) {
         <label>Subir ejercicios terminados (.xls o .xlsx)
           <input type="file" name="exercise" accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required />
         </label>
+        <label class="submission-tutoring-option">
+          <input type="checkbox" name="weekly_tutoring_requested" />
+          Quiero apuntarme a la tutoría semanal para resolver dudas sobre este ejercicio.
+        </label>
         <div class="submission-form-actions">
           <button class="button secondary" type="submit">Entregar</button>
           <span class="submission-upload-status" role="status"></span>
@@ -227,6 +231,7 @@ function renderStudentSubmission(submission) {
     <div class="submission-item">
       <strong>${escapeHtml(submission.file_name)}</strong>
       <span> · ${fileDate(submission.uploaded_at?.slice(0, 10))} · ${escapeHtml(grade)}</span>
+      ${submission.weekly_tutoring_requested ? '<p class="submission-tutoring-requested">Has solicitado apuntarte a la tutoría semanal.</p>' : ''}
       ${submission.feedback ? `<p class="submission-feedback">${escapeHtml(submission.feedback)}</p>` : ''}
       <button class="button secondary" type="button" data-download-submission="${escapeHtml(submission.id)}">Descargar mi entrega</button>
     </div>`;
@@ -337,6 +342,7 @@ async function submitExercise(event) {
       student_id: currentStudent.student_id,
       file_path: filePath,
       file_name: file.name,
+      weekly_tutoring_requested: form.elements.weekly_tutoring_requested.checked,
     });
     if (inserted.error) {
       if (inserted.error.code === '23505') {

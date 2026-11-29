@@ -247,6 +247,7 @@ body {
 .video-visible-option { margin: 10px 0; }
 .video-admin-card h3 { margin: 0; color: var(--gray-800); font-size: 0.9rem; }
 .video-admin-card .form-hint { margin: 3px 0 0; }
+.tutoring-request-badge { display: inline-block; margin-top: 5px; color: #6d28d9; }
 .video-admin-actions { justify-content: flex-start; flex-wrap: wrap; }
 .video-submission-card { display: flex; flex-direction: column; gap: 10px; }
 .video-submission-heading { display: flex; flex-direction: column; gap: 3px; }

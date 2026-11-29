@@ -218,6 +218,7 @@ function renderVideoSubmissions(submissions, groups) {
           <strong>${window.App.escHtml(student?.name || 'Alumno no encontrado')}</strong>
           <span>${window.App.escHtml(video?.title || 'Vídeo eliminado')} · ${window.App.escHtml((video?.group_ids || []).map(id => groupNames.get(id) || 'Grupo eliminado').join(', '))}</span>
           <small>${window.App.fmtDate(submission.uploaded_at?.slice(0, 10) || '')} · ${window.App.escHtml(submission.file_name)}</small>
+          ${submission.weekly_tutoring_requested ? '<strong class="tutoring-request-badge">Solicita plaza en la tutoría semanal</strong>' : ''}
         </div>
         <div class="video-admin-actions">
           <button type="button" class="btn btn-sm btn-secondary" data-download-submission="${window.App.escHtml(submission.id)}">Descargar ejercicio</button>
