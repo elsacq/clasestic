@@ -22,6 +22,23 @@ function inDateRange(dateStr, fromDate, toDate) {
 }
 
 function receiptBilledDate(receipt) {
+  const monthPattern = /^\d{4}-\d{2}$/;
+  const receiptMonth = receipt.receiptMonth;
+  if (typeof receiptMonth === 'string' && monthPattern.test(receiptMonth)) {
+    return `${receiptMonth}-01`;
+  }
+
+  const monthlyMonths = new Set((receipt.monthlyItems || [])
+    .map(item => item.month)
+    .filter(month => typeof month === 'string' && monthPattern.test(month)));
+  if (monthlyMonths.size === 1) return `${monthlyMonths.values().next().value}-01`;
+
+  const classesById = new Map(window.App.state.classes.map(item => [item.id, item]));
+  const classMonths = new Set((receipt.classIds || [])
+    .map(id => classesById.get(id)?.date?.substring(0, 7))
+    .filter(month => typeof month === 'string' && monthPattern.test(month)));
+  if (classMonths.size === 1) return `${classMonths.values().next().value}-01`;
+
   return receipt.invoice?.issueDate || receipt.generatedAt || '';
 }
 
