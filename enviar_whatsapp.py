@@ -2,6 +2,7 @@ import os
 import time
 import unicodedata
 from datetime import datetime
+from pathlib import Path
 
 import pandas as pd
 
@@ -21,8 +22,9 @@ from selenium.webdriver.chrome.options import Options
 # CONFIGURACIÓN
 # ==========================================
 
-EXCEL = "alumnos.xlsx"
-CARPETA_PDFS = "PDFS"
+CARPETA_SCRIPT = Path(r"C:\Users\elsac\OneDrive\Documentos\APP\ClasesTIC")
+EXCEL = CARPETA_SCRIPT / "alumnos.xlsx"
+CARPETA_PDFS = CARPETA_SCRIPT / "PDFS"
 
 TIEMPO_CARGA_CHAT = 12
 TIEMPO_CARGA_DOCUMENTO = 5
@@ -397,10 +399,11 @@ def procesar_envios():
             f"No existe {EXCEL}"
         )
 
+    print("Excel utilizado:", EXCEL)
     df = pd.read_excel(
-            EXCEL,
-            dtype=str
-        ).fillna("")
+        EXCEL,
+        dtype=str
+    ).fillna("")
 
     columnas = [
         "nombre",
@@ -470,10 +473,9 @@ def procesar_envios():
                 fila["ruta_pdf"]
             ).strip()
 
-            ruta_pdf = os.path.join(
-                CARPETA_PDFS,
-                fichero
-            )
+            ruta_pdf = Path(fichero)
+            if not ruta_pdf.is_absolute():
+                ruta_pdf = CARPETA_PDFS / ruta_pdf
 
             print(
                 f"\nEnviando a {nombre}"
@@ -501,7 +503,7 @@ def procesar_envios():
                     driver,
                     telefono,
                     nombre,
-                    ruta_pdf
+                    str(ruta_pdf)
                 )
 
                 df.loc[idx, "enviado"] = "SI"

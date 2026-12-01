@@ -1,0 +1,64 @@
+2026/12/01-08:52:24.457 1a48 Reusing MANIFEST C:\Users\elsac\OneDrive\Documentos\APP\ClasesTIC\whatsapp_profile\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb/MANIFEST-000001
+2026/12/01-08:52:24.459 1a48 Recovering log #261
+2026/12/01-08:52:24.686 1a48 Reusing old log C:\Users\elsac\OneDrive\Documentos\APP\ClasesTIC\whatsapp_profile\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb/000261.log 
+2026/12/01-08:52:24.688 1a48 Delete type=2 #259
+2026/12/01-08:52:24.688 1a48 Delete type=2 #262
+2026/12/01-08:52:24.688 1a48 Delete type=2 #275
+2026/12/01-08:52:24.688 1a48 Delete type=2 #276
+2026/12/01-08:52:24.688 1a48 Delete type=2 #277
+2026/12/01-08:52:26.177 7cf4 Compacting 1@1 + 10@2 files
+2026/12/01-08:52:26.476 7cf4 Generated table #276@1: 53666 keys, 2187927 bytes
+2026/12/01-08:52:26.758 7cf4 Generated table #277@1: 78106 keys, 2226627 bytes
+2026/12/01-08:52:26.999 7cf4 Generated table #278@1: 70651 keys, 2247833 bytes
+2026/12/01-08:52:27.154 7cf4 Generated table #279@1: 51119 keys, 2216409 bytes
+2026/12/01-08:52:27.211 7cf4 Generated table #280@1: 3152 keys, 2149580 bytes
+2026/12/01-08:52:27.322 7cf4 Generated table #281@1: 2863 keys, 2152835 bytes
+2026/12/01-08:52:27.397 7cf4 Generated table #282@1: 2915 keys, 2155351 bytes
+2026/12/01-08:52:27.470 7cf4 Generated table #283@1: 2927 keys, 2153891 bytes
+2026/12/01-08:52:27.598 7cf4 Generated table #284@1: 10219 keys, 2165370 bytes
+2026/12/01-08:52:27.735 7cf4 Generated table #285@1: 29119 keys, 2009414 bytes
+2026/12/01-08:52:27.735 7cf4 Compacted 1@1 + 10@2 files => 21665237 bytes
+2026/12/01-08:52:27.737 7cf4 compacted to: files[ 0 1 14 0 0 0 0 ]
+2026/12/01-08:52:27.737 7cf4 Delete type=2 #260
+2026/12/01-08:52:27.737 7cf4 Delete type=2 #263
+2026/12/01-08:52:27.738 7cf4 Delete type=2 #264
+2026/12/01-08:52:27.738 7cf4 Delete type=2 #265
+2026/12/01-08:52:27.738 7cf4 Delete type=2 #266
+2026/12/01-08:52:27.738 7cf4 Delete type=2 #267
+2026/12/01-08:52:27.738 7cf4 Delete type=2 #268
+2026/12/01-08:52:27.738 7cf4 Delete type=2 #269
+2026/12/01-08:52:27.738 7cf4 Delete type=2 #270
+2026/12/01-08:52:27.738 7cf4 Delete type=2 #271
+2026/12/01-08:52:27.738 7cf4 Delete type=2 #273
+2026/12/01-08:52:35.742 7cf4 Level-0 table #287: started
+2026/12/01-08:52:35.814 7cf4 Level-0 table #287: 856730 bytes OK
+2026/12/01-08:52:35.817 7cf4 Delete type=0 #261
+2026/12/01-08:52:35.821 7cf4 Compacting 1@0 + 1@1 files
+2026/12/01-08:52:35.886 7cf4 Generated table #288@0: 33224 keys, 415677 bytes
+2026/12/01-08:52:35.902 7cf4 Generated table #289@0: 1062 keys, 81575 bytes
+2026/12/01-08:52:35.902 7cf4 Compacted 1@0 + 1@1 files => 497252 bytes
+2026/12/01-08:52:35.904 7cf4 compacted to: files[ 0 2 14 0 0 0 0 ]
+2026/12/01-08:52:35.932 8ac Compacting 1@1 + 3@2 files
+2026/12/01-08:52:36.172 8ac Generated table #290@1: 29674 keys, 2252123 bytes
+2026/12/01-08:52:36.264 8ac Generated table #291@1: 14279 keys, 1194218 bytes
+2026/12/01-08:52:36.264 8ac Compacted 1@1 + 3@2 files => 3446341 bytes
+2026/12/01-08:52:36.266 8ac compacted to: files[ 0 1 13 0 0 0 0 ]
+2026/12/01-08:52:36.267 8ac Delete type=2 #231
+2026/12/01-08:52:36.267 8ac Delete type=2 #257
+2026/12/01-08:52:36.267 8ac Delete type=2 #272
+2026/12/01-08:52:36.267 8ac Delete type=2 #274
+2026/12/01-08:52:36.268 8ac Delete type=2 #287
+2026/12/01-08:52:36.268 8ac Delete type=2 #289
+2026/12/01-08:52:36.505 7cf4 Compacting 1@1 + 10@2 files
+2026/12/01-08:52:36.638 7cf4 Generated table #292@1: 52601 keys, 2187848 bytes
+2026/12/01-08:52:36.842 7cf4 Generated table #293@1: 76614 keys, 2225738 bytes
+2026/12/01-08:52:37.012 7cf4 Generated table #294@1: 72823 keys, 2249625 bytes
+2026/12/01-08:52:37.142 7cf4 Generated table #295@1: 49598 keys, 2210204 bytes
+2026/12/01-08:52:37.258 7cf4 Generated table #296@1: 3060 keys, 2150155 bytes
+2026/12/01-08:52:37.364 7cf4 Generated table #297@1: 2929 keys, 2154133 bytes
+2026/12/01-08:52:37.435 7cf4 Generated table #298@1: 2900 keys, 2155900 bytes
+2026/12/01-08:52:37.526 7cf4 Generated table #299@1: 2927 keys, 2155022 bytes
+2026/12/01-08:52:37.637 7cf4 Generated table #300@1: 8577 keys, 2162586 bytes
+2026/12/01-08:52:37.850 7cf4 Generated table #301@1: 30874 keys, 2093654 bytes
+2026/12/01-08:52:37.850 7cf4 Compacted 1@1 + 10@2 files => 21744865 bytes
+2026/12/01-08:52:37.852 7cf4 compacted to: files[ 0 0 13 0 0 0 0 ]
