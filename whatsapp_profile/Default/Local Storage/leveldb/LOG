@@ -1,3 +1,9 @@
-2026/12/01-08:52:22.780 16fc Reusing MANIFEST C:\Users\elsac\OneDrive\Documentos\APP\ClasesTIC\whatsapp_profile\Default\Local Storage\leveldb/MANIFEST-000001
-2026/12/01-08:52:22.783 16fc Recovering log #3
-2026/12/01-08:52:22.795 16fc Reusing old log C:\Users\elsac\OneDrive\Documentos\APP\ClasesTIC\whatsapp_profile\Default\Local Storage\leveldb/000003.log 
+2026/12/01-09:15:20.462 7cf0 Reusing MANIFEST C:\Users\elsac\OneDrive\Documentos\APP\ClasesTIC\whatsapp_profile\Default\Local Storage\leveldb/MANIFEST-000001
+2026/12/01-09:15:20.468 7cf0 Recovering log #3
+2026/12/01-09:15:20.476 7cf0 Reusing old log C:\Users\elsac\OneDrive\Documentos\APP\ClasesTIC\whatsapp_profile\Default\Local Storage\leveldb/000003.log 
+2026/12/01-09:15:36.487 54c8 Level-0 table #5: started
+2026/12/01-09:15:36.498 54c8 Level-0 table #5: 21101 bytes OK
+2026/12/01-09:15:36.502 54c8 Delete type=0 #3
+2026/12/01-09:19:00.945 54c8 Level-0 table #7: started
+2026/12/01-09:19:00.957 54c8 Level-0 table #7: 14170 bytes OK
+2026/12/01-09:19:00.960 54c8 Delete type=0 #4

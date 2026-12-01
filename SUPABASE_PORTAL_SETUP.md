@@ -1,6 +1,6 @@
 # Configuración del portal de vídeos y ejercicios
 
-El portal separa la aplicación privada de gestión (datos locales y copia cifrada en Gist) del contenido para alumnos. Supabase guarda los vídeos, los Excel, las entregas, las correcciones y el registro de accesos. GitHub Pages publica las dos páginas estáticas.
+El portal separa la aplicación privada de gestión (datos locales y copia cifrada en Gist) del contenido para alumnos. Supabase guarda los vídeos, sus materiales (Excel y PDF), las entregas, las correcciones y el registro de accesos. GitHub Pages publica las dos páginas estáticas.
 
 ## 1. Crear y configurar Supabase
 
@@ -19,11 +19,12 @@ El portal separa la aplicación privada de gestión (datos locales y copia cifra
 4. Después, ejecuta `supabase/migrations/202611260001_video_multiple_groups.sql`. Crea la relación de vídeos con varios grupos y conserva las asignaciones existentes. Si el portal ya estaba instalado, no vuelvas a ejecutar la migración inicial.
 5. Ejecuta `supabase/migrations/202611280001_one_submission_per_video.sql`. Impide que un alumno registre más de una entrega por vídeo, también si pulsa varias veces o manda solicitudes simultáneas. Conserva las entregas existentes; si ya hay duplicados, seguirán visibles, pero no se aceptarán nuevas entregas para ese alumno y vídeo.
 6. Ejecuta `supabase/migrations/202611290001_weekly_tutoring_request.sql` antes de publicar el portal. Añade a cada entrega la elección opcional del alumno para apuntarse a la tutoría semanal.
-7. En **Authentication → Sign In / Providers**, habilita Google. Configura el OAuth Client ID y Client Secret en el panel de Supabase; no los incluyas en el repositorio. En Google Cloud, configura como callback URL la dirección que muestra Supabase en la configuración del proveedor.
-8. En **Authentication → URL Configuration**, configura:
+7. Ejecuta `supabase/migrations/202612010001_video_attachments.sql` antes de publicar los cambios de adjuntos múltiples. Migra los Excel ya cargados y permite añadir varios `.xls`, `.xlsx` y PDF por vídeo.
+8. En **Authentication → Sign In / Providers**, habilita Google. Configura el OAuth Client ID y Client Secret en el panel de Supabase; no los incluyas en el repositorio. En Google Cloud, configura como callback URL la dirección que muestra Supabase en la configuración del proveedor.
+9. En **Authentication → URL Configuration**, configura:
    - Site URL: `https://elsacq.github.io/clasestic/`
    - Redirect URLs: `https://elsacq.github.io/clasestic/` y `https://elsacq.github.io/clasestic/portal/`
-9. Despliega las Edge Functions desde una terminal con Supabase CLI:
+10. Despliega las Edge Functions desde una terminal con Supabase CLI:
 
    ```text
    supabase login
@@ -36,7 +37,8 @@ El portal separa la aplicación privada de gestión (datos locales y copia cifra
 
    Las funciones usan las variables de entorno que Supabase proporciona a Edge Functions, incluida `SUPABASE_SERVICE_ROLE_KEY`. Esa clave solo se usa en servidor.
    Si ya tenías desplegada `record-access`, vuelve a desplegarla después de aplicar la migración para que compruebe el acceso a través de todos los grupos del vídeo.
-10. Para los avisos de entregas, crea una cuenta gratuita en Resend, verifica tu correo y crea una API key. En Supabase configura estos secretos (sustituye los valores de ejemplo):
+   Vuelve a desplegar `record-access` después de aplicar la migración de adjuntos para que firme la descarga del archivo seleccionado.
+11. Para los avisos de entregas, crea una cuenta gratuita en Resend, verifica tu correo y crea una API key. En Supabase configura estos secretos (sustituye los valores de ejemplo):
 
    ```text
    supabase secrets set RESEND_API_KEY=re_TU_API_KEY NOTIFICATION_EMAIL=tu-correo@ejemplo.com
@@ -44,7 +46,7 @@ El portal separa la aplicación privada de gestión (datos locales y copia cifra
    ```
 
    `NOTIFICATION_EMAIL` recibe un aviso cada vez que un alumno entrega un Excel y debe ser el correo verificado de tu cuenta de Resend si usas el remitente de prueba predeterminado (`Academia TIC <onboarding@resend.dev>`). No hace falta tener dominio propio para enviar avisos solo a ese correo. Para enviar a otros destinatarios, verifica un dominio en Resend y configura además `RESEND_FROM_EMAIL`, por ejemplo `Academia TIC <avisos@tu-dominio-verificado.es>`. El plan gratuito incluye 3.000 emails al mes y un máximo de 100 al día; consulta [sus límites actuales](https://resend.com/pricing). No guardes la API key en el repositorio ni en archivos del portal.
-11. Tras desplegar la función y publicar la aplicación de gestión, inicia sesión como administradora, abre **Vídeos → Ejercicios entregados** y pulsa **Enviar email de prueba**. Esto verifica el envío sin crear una entrega ficticia.
+12. Tras desplegar la función y publicar la aplicación de gestión, inicia sesión como administradora, abre **Vídeos → Entregas y tutorías** y pulsa **Enviar email de prueba**. Esto verifica el envío sin crear una entrega ficticia.
 
 ## 2. Publicar en GitHub Pages
 
@@ -70,9 +72,9 @@ El portal separa la aplicación privada de gestión (datos locales y copia cifra
 
 1. En la aplicación de gestión, edita cada alumno e introduce en **Correo de Google para el portal de vídeos** el correo exacto de la cuenta Google que usará. El teléfono sigue siendo un dato de contacto y no se utiliza para iniciar sesión.
 2. Asigna los alumnos a sus grupos habituales y pulsa **Sincronizar correos y grupos** en la pestaña **Vídeos**. La sincronización actualiza el catálogo de grupos y desactiva accesos de alumnos/grupos eliminados o inactivos.
-3. Añade vídeos seleccionando uno o varios grupos, fecha, título, enlace HTTPS, contraseña opcional, Excel opcional y visibilidad.
+3. Añade vídeos seleccionando uno o varios grupos, fecha, título, enlace HTTPS, contraseña opcional, varios Excel `.xls`/`.xlsx` o PDF (hasta 25 MB cada uno) y visibilidad. Al editar un vídeo, los archivos nuevos se añaden a los ya existentes.
 4. Envía a los alumnos `https://elsacq.github.io/clasestic/portal/`. Inician sesión con Google; el correo debe coincidir con el de su ficha. Solo reciben vídeos de sus grupos activos.
-5. Los alumnos pueden abrir vídeos, descargar los Excel y entregar ejercicios `.xls`/`.xlsx` (máximo 25 MB). Al enviar cada ejercicio pueden marcar si quieren apuntarse a la tutoría semanal; la solicitud aparece en la ficha de entrega y en el email de aviso a `NOTIFICATION_EMAIL`. Desde **Vídeos → Ejercicios entregados**, descarga sus archivos y guarda una nota de 0 a 10 y comentarios. Los alumnos ven esas correcciones en el portal.
+5. Los alumnos pueden abrir vídeos, descargar individualmente sus Excel y PDF, y entregar ejercicios `.xls`/`.xlsx` (máximo 25 MB). Al enviar cada ejercicio pueden marcar si quieren apuntarse a la tutoría semanal; la solicitud aparece en la ficha de entrega y en el email de aviso a `NOTIFICATION_EMAIL`. Desde **Vídeos → Entregas y tutorías**, descarga sus archivos y guarda una nota de 0 a 10 y comentarios. Los alumnos ven esas correcciones en el portal.
 6. **Actividad de alumnos** muestra hasta los últimos 100 eventos: clic en el botón de vídeo y descargas de Excel o entregas. El clic confirma que pulsaron el enlace, no que hayan visto el vídeo completo.
 7. Para probar el portal sin iniciar sesión como alumno, abre **Vídeos → Vista previa del portal de alumnos**, elige un grupo y pulsa **Ver portal como alumno**. Requiere que la sesión de administración esté iniciada en la aplicación de gestión; la vista previa no permite enviar entregas ni ver las entregas de alumnos.
 
@@ -80,6 +82,6 @@ Las contraseñas de los vídeos solo se entregan a usuarios autenticados del gru
 
 ## Límites y privacidad
 
-- Los Excel se guardan en un bucket privado de Supabase Storage. Las descargas usan enlaces temporales; no se publica el bucket.
+- Los Excel, PDF y entregas se guardan en un bucket privado de Supabase Storage. Las descargas usan enlaces temporales; no se publica el bucket.
 - Las tablas aplican Row Level Security. El frontend solo lleva la clave pública de Supabase; los permisos de administración se comprueban en servidor y en la base de datos.
 - El plan gratuito tiene límites de almacenamiento, transferencia y disponibilidad. Vigila el consumo, sobre todo al subir entregas, y revisa el plan/precios vigentes antes de usarlo con archivos grandes o necesitar disponibilidad continua.

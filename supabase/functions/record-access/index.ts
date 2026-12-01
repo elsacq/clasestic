@@ -113,11 +113,24 @@ Deno.serve(async (request: Request) => {
   const secret = secretResult.data;
   if (action === "password") return jsonResponse({ password: secret.video_password });
   if (action === "exercise") {
-    if (!video.has_exercise || !secret.exercise_path) {
-      return jsonResponse({ error: "Este vídeo no tiene un Excel adjunto." }, 404);
+    const fileId = typeof body.file_id === "string" ? body.file_id : "";
+    if (fileId) {
+      const attachment = await service.from("portal_video_files")
+        .select("file_path,file_name")
+        .eq("id", fileId)
+        .eq("video_id", videoId)
+        .maybeSingle();
+      if (attachment.error) return jsonResponse({ error: attachment.error.message }, 500);
+      if (!attachment.data) return jsonResponse({ error: "No se encontró el archivo adjunto." }, 404);
+      filePath = attachment.data.file_path;
+      fileName = attachment.data.file_name;
+    } else {
+      if (!video.has_exercise || !secret.exercise_path) {
+        return jsonResponse({ error: "Este vídeo no tiene archivos adjuntos." }, 404);
+      }
+      filePath = secret.exercise_path;
+      fileName = video.exercise_filename || "ejercicios.xlsx";
     }
-    filePath = secret.exercise_path;
-    fileName = video.exercise_filename || "ejercicios.xlsx";
   }
 
   const log = await service.from("portal_access_logs").insert({

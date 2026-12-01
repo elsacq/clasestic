@@ -103,15 +103,17 @@ async function portalFunctionErrorMessage(error) {
 
 async function loadAdminVideos() {
   const client = getPortalClient();
-  const [groupsResult, videosResult, videoGroupsResult, secretsResult, submissionsResult, activityResult] = await Promise.all([
+  const [groupsResult, videosResult, videoGroupsResult, secretsResult, videoFilesResult, submissionsResult, activityResult] = await Promise.all([
     client.from('portal_groups').select('id,name,enabled').order('name'),
     client.from('portal_videos').select('*').order('class_date', { ascending: false }),
     client.from('portal_video_groups').select('video_id,group_id'),
     client.from('portal_video_secrets').select('*'),
+    client.from('portal_video_files').select('*').order('created_at').order('id'),
     client.from('student_submissions').select('*').order('uploaded_at', { ascending: false }),
     client.from('portal_access_logs').select('*').order('created_at', { ascending: false }).limit(100),
   ]);
-  const error = groupsResult.error || videosResult.error || videoGroupsResult.error || secretsResult.error || submissionsResult.error || activityResult.error;
+  const error = groupsResult.error || videosResult.error || videoGroupsResult.error || secretsResult.error
+    || videoFilesResult.error || submissionsResult.error || activityResult.error;
   if (error) throw error;
 
   const groups = groupsResult.data || [];
@@ -127,15 +129,31 @@ async function loadAdminVideos() {
   document.getElementById('btn-open-portal-preview').disabled = activeGroups.length === 0;
   const secretsByVideo = new Map((secretsResult.data || []).map(secret => [secret.video_id, secret]));
   const groupIdsByVideo = new Map();
+  const filesByVideo = new Map();
   (videoGroupsResult.data || []).forEach(({ video_id: videoId, group_id: groupId }) => {
     if (!groupIdsByVideo.has(videoId)) groupIdsByVideo.set(videoId, []);
     groupIdsByVideo.get(videoId).push(groupId);
   });
+  (videoFilesResult.data || []).forEach(file => {
+    if (!filesByVideo.has(file.video_id)) filesByVideo.set(file.video_id, []);
+    filesByVideo.get(file.video_id).push(file);
+  });
   portalVideos = (videosResult.data || []).map(video => {
     const secret = secretsByVideo.get(video.id);
+    const files = filesByVideo.get(video.id) || [];
+    if (!files.length && video.has_exercise && secret?.exercise_path && video.exercise_filename) {
+      files.push({
+        id: null,
+        video_id: video.id,
+        file_path: secret.exercise_path,
+        file_name: video.exercise_filename,
+        file_kind: getVideoFileKind(video.exercise_filename),
+      });
+    }
     return {
       ...video,
       ...secret,
+      files,
       group_ids: groupIdsByVideo.get(video.id) || [video.group_id],
       updated_at: video.updated_at,
       secret_updated_at: secret?.updated_at,
@@ -166,7 +184,7 @@ function renderPortalActivity(events, groups) {
   const groupNames = new Map(groups.map(group => [group.id, group.name]));
   const labels = {
     video_clicked: 'Clic en vídeo',
-    exercise_downloaded: 'Descarga de Excel',
+    exercise_downloaded: 'Descarga de material',
     submission_downloaded: 'Descarga de entrega',
   };
   list.innerHTML = `<div class="portal-activity-list">${events.map(event => {
@@ -192,7 +210,9 @@ function renderAdminVideos(videos, groups) {
       <div>
         <h3>${window.App.escHtml(video.title)}</h3>
         <p class="form-hint">${window.App.escHtml(video.group_ids.map(id => groupNames.get(id) || 'Grupo eliminado').join(', '))} · ${window.App.fmtDate(video.class_date)} · ${video.visible ? 'Visible' : 'Oculto'}</p>
-        ${video.has_exercise ? `<p class="form-hint">Excel: ${window.App.escHtml(video.exercise_filename || '')}</p>` : ''}
+        ${video.files.length
+          ? `<ul class="video-admin-file-list">${video.files.map(file => `<li>${window.App.escHtml(file.file_name)}${file.file_kind === 'pdf' ? ' · PDF' : ' · Excel'}</li>`).join('')}</ul>`
+          : '<p class="form-hint">Sin archivos adjuntos</p>'}
       </div>
       <div class="video-admin-actions">
         <button class="btn btn-sm btn-secondary" type="button" data-edit-video="${window.App.escHtml(video.id)}">Editar</button>
@@ -338,9 +358,9 @@ function editVideo(videoId) {
   document.getElementById('video-password').value = video.video_password || '';
   document.getElementById('video-visible').checked = video.visible;
   document.getElementById('video-exercise-file').value = '';
-  document.getElementById('video-current-file').textContent = video.exercise_filename
-    ? `Archivo actual: ${video.exercise_filename}. Selecciona otro solo si quieres reemplazarlo.`
-    : 'No hay archivo Excel adjunto.';
+  document.getElementById('video-current-file').textContent = video.files.length
+    ? `Archivos actuales: ${video.files.map(file => file.file_name).join(', ')}. Los nuevos archivos que selecciones se añadirán sin reemplazar estos.`
+    : 'No hay archivos adjuntos.';
   document.getElementById('video-form-title').textContent = 'Editar vídeo';
   document.getElementById('btn-video-cancel-edit').classList.remove('hidden');
   document.getElementById('video-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -392,18 +412,37 @@ function getSafeFileName(fileName) {
   return fileName.normalize('NFKD').replace(/[^a-zA-Z0-9._-]/g, '_').slice(-120) || 'ejercicios.xlsx';
 }
 
+function getVideoFileKind(fileName) {
+  return /\.pdf$/i.test(fileName) ? 'pdf' : 'excel';
+}
+
+async function removeUploadedFiles(client, files) {
+  if (!files.length) return '';
+  const { error } = await client.storage.from(PORTAL_BUCKET).remove(files.map(file => file.file_path));
+  return error ? ` No se pudieron limpiar los archivos subidos: ${portalErrorMessage(error)}` : '';
+}
+
+function rollbackErrorMessage(errors) {
+  return errors.length
+    ? ` No se pudo restaurar el vídeo anterior: ${errors.map(portalErrorMessage).join('; ')}`
+    : '';
+}
+
 async function saveVideo(event) {
   event.preventDefault();
   const client = getPortalClient();
   const videoId = document.getElementById('video-id').value || crypto.randomUUID();
   const url = document.getElementById('video-url').value.trim();
-  const file = document.getElementById('video-exercise-file').files[0];
+  const files = Array.from(document.getElementById('video-exercise-file').files);
   if (!validateVideoUrl(url)) {
     window.App.showToast('El enlace del vídeo debe ser una URL segura HTTPS', 'error');
     return;
   }
-  if (file && (!/\.(xlsx|xls)$/i.test(file.name) || file.size > MAX_EXERCISE_SIZE)) {
-    window.App.showToast('Adjunta un Excel .xls o .xlsx de hasta 25 MB', 'error');
+  const invalidFile = files.find(file =>
+    !/\.(xlsx|xls|pdf)$/i.test(file.name) || file.size > MAX_EXERCISE_SIZE
+  );
+  if (invalidFile) {
+    window.App.showToast(`"${invalidFile.name}" no es un Excel o PDF válido de hasta 25 MB`, 'error');
     return;
   }
   const groupIds = Array.from(document.getElementById('video-groups').selectedOptions, option => option.value);
@@ -412,31 +451,37 @@ async function saveVideo(event) {
     return;
   }
   const current = portalVideos.find(item => item.id === videoId);
-  let uploadedPath = null;
-  let exercisePath = current?.exercise_path || null;
-  let exerciseFilename = current?.exercise_filename || null;
-  if (file) {
-    uploadedPath = `exercises/${videoId}/${crypto.randomUUID()}-${getSafeFileName(file.name)}`;
-    const uploadResult = await client.storage.from(PORTAL_BUCKET).upload(uploadedPath, file, {
+  const uploadedFiles = [];
+  for (const file of files) {
+    const filePath = `exercises/${videoId}/${crypto.randomUUID()}-${getSafeFileName(file.name)}`;
+    const uploadResult = await client.storage.from(PORTAL_BUCKET).upload(filePath, file, {
       cacheControl: '3600',
       contentType: file.type || 'application/octet-stream',
       upsert: false,
     });
     if (uploadResult.error) {
-      window.App.showToast(`No se pudo subir el Excel: ${portalErrorMessage(uploadResult.error)}`, 'error');
+      const cleanupMessage = await removeUploadedFiles(client, uploadedFiles);
+      window.App.showToast(`No se pudo subir "${file.name}": ${portalErrorMessage(uploadResult.error)}${cleanupMessage}`, 'error');
       return;
     }
-    exercisePath = uploadedPath;
-    exerciseFilename = file.name;
+    uploadedFiles.push({
+      id: crypto.randomUUID(),
+      video_id: videoId,
+      file_path: filePath,
+      file_name: file.name,
+      file_kind: getVideoFileKind(file.name),
+    });
   }
 
+  const allFiles = [...(current?.files || []), ...uploadedFiles];
+  const primaryFile = allFiles[0] || null;
   const record = {
     id: videoId,
     group_id: groupIds[0],
     title: document.getElementById('video-title').value.trim(),
     class_date: document.getElementById('video-date').value,
-    exercise_filename: exerciseFilename,
-    has_exercise: Boolean(exercisePath),
+    exercise_filename: primaryFile?.file_name || null,
+    has_exercise: Boolean(primaryFile),
     visible: current ? document.getElementById('video-visible').checked : false,
     updated_at: new Date().toISOString(),
   };
@@ -444,29 +489,20 @@ async function saveVideo(event) {
     video_id: videoId,
     video_url: url,
     video_password: document.getElementById('video-password').value.trim() || null,
-    exercise_path: exercisePath,
+    exercise_path: primaryFile?.file_path || null,
     updated_at: new Date().toISOString(),
   };
   const recordResult = await client.from('portal_videos').upsert(record);
   if (recordResult.error) {
-    if (uploadedPath) {
-      const cleanup = await client.storage.from(PORTAL_BUCKET).remove([uploadedPath]);
-      if (cleanup.error) console.error('No se pudo limpiar el Excel subido tras fallar el guardado:', cleanup.error);
-    }
-    window.App.showToast(`No se pudo guardar el vídeo: ${portalErrorMessage(recordResult.error)}`, 'error');
+    const cleanupMessage = await removeUploadedFiles(client, uploadedFiles);
+    window.App.showToast(`No se pudo guardar el vídeo: ${portalErrorMessage(recordResult.error)}${cleanupMessage}`, 'error');
     return;
   }
   const secretResult = await client.from('portal_video_secrets').upsert(secret);
   if (secretResult.error) {
-    if (uploadedPath) {
-      const cleanup = await client.storage.from(PORTAL_BUCKET).remove([uploadedPath]);
-      if (cleanup.error) console.error('No se pudo limpiar el Excel subido tras fallar el guardado:', cleanup.error);
-    }
+    const cleanupMessage = await removeUploadedFiles(client, uploadedFiles);
     const rollbackErrors = await restoreVideoSave(client, videoId, current);
-    const rollbackMessage = rollbackErrors.length
-      ? ` No se pudo restaurar el vídeo anterior: ${rollbackErrors.map(portalErrorMessage).join('; ')}`
-      : '';
-    window.App.showToast(`No se pudo guardar el enlace seguro del vídeo: ${portalErrorMessage(secretResult.error)}${rollbackMessage}`, 'error');
+    window.App.showToast(`No se pudo guardar el enlace seguro del vídeo: ${portalErrorMessage(secretResult.error)}${rollbackErrorMessage(rollbackErrors)}${cleanupMessage}`, 'error');
     return;
   }
   const groupResult = await client.rpc('portal_set_video_groups', {
@@ -474,37 +510,36 @@ async function saveVideo(event) {
     target_group_ids: groupIds,
   });
   if (groupResult.error) {
-    if (uploadedPath) {
-      const cleanup = await client.storage.from(PORTAL_BUCKET).remove([uploadedPath]);
-      if (cleanup.error) console.error('No se pudo limpiar el Excel subido tras fallar la asignación de grupos:', cleanup.error);
-    }
+    const cleanupMessage = await removeUploadedFiles(client, uploadedFiles);
     const rollbackErrors = await restoreVideoSave(client, videoId, current);
-    const rollbackMessage = rollbackErrors.length
-      ? ` No se pudo restaurar el vídeo anterior: ${rollbackErrors.map(portalErrorMessage).join('; ')}`
-      : '';
-    window.App.showToast(`No se pudieron asignar los grupos: ${portalErrorMessage(groupResult.error)}${rollbackMessage}`, 'error');
+    window.App.showToast(`No se pudieron asignar los grupos: ${portalErrorMessage(groupResult.error)}${rollbackErrorMessage(rollbackErrors)}${cleanupMessage}`, 'error');
     return;
+  }
+  if (uploadedFiles.length) {
+    const filesResult = await client.from('portal_video_files').insert(uploadedFiles);
+    if (filesResult.error) {
+      const cleanupMessage = await removeUploadedFiles(client, uploadedFiles);
+      const rollbackErrors = await restoreVideoSave(client, videoId, current);
+      window.App.showToast(`No se pudieron guardar los adjuntos: ${portalErrorMessage(filesResult.error)}${rollbackErrorMessage(rollbackErrors)}${cleanupMessage}`, 'error');
+      return;
+    }
   }
   const visible = document.getElementById('video-visible').checked;
   const visibilityResult = await client.from('portal_videos')
     .update({ visible, updated_at: new Date().toISOString() }).eq('id', videoId);
   if (visibilityResult.error) {
-    if (uploadedPath) {
-      const cleanup = await client.storage.from(PORTAL_BUCKET).remove([uploadedPath]);
-      if (cleanup.error) console.error('No se pudo limpiar el Excel subido tras fallar el guardado:', cleanup.error);
-    }
+    const metadataCleanup = uploadedFiles.length
+      ? await client.from('portal_video_files').delete().in('id', uploadedFiles.map(file => file.id))
+      : { error: null };
+    const cleanupMessage = await removeUploadedFiles(client, uploadedFiles);
     const rollbackErrors = await restoreVideoSave(client, videoId, current);
-    const rollbackMessage = rollbackErrors.length
-      ? ` No se pudo restaurar el vídeo anterior: ${rollbackErrors.map(portalErrorMessage).join('; ')}`
+    const metadataMessage = metadataCleanup.error
+      ? ` No se pudieron retirar los metadatos de los nuevos adjuntos: ${portalErrorMessage(metadataCleanup.error)}`
       : '';
-    window.App.showToast(`No se pudo publicar el vídeo: ${portalErrorMessage(visibilityResult.error)}${rollbackMessage}`, 'error');
+    window.App.showToast(`No se pudo publicar el vídeo: ${portalErrorMessage(visibilityResult.error)}${rollbackErrorMessage(rollbackErrors)}${metadataMessage}${cleanupMessage}`, 'error');
     return;
   }
 
-  if (file && current?.exercise_path) {
-    const removal = await client.storage.from(PORTAL_BUCKET).remove([current.exercise_path]);
-    if (removal.error) window.App.showToast('Vídeo guardado, pero no se pudo retirar el Excel anterior', 'error');
-  }
   resetVideoForm();
   await loadAdminVideos();
   window.App.showToast('Vídeo guardado', 'success');
@@ -514,14 +549,15 @@ async function deleteVideo(videoId) {
   const video = portalVideos.find(item => item.id === videoId);
   if (!video || !window.confirm(`¿Eliminar "${video.title}"? No se podrá eliminar si ya tiene ejercicios entregados.`)) return;
   const client = getPortalClient();
+  const filePaths = [...new Set((video.files || []).map(file => file.file_path).filter(Boolean))];
   const result = await client.from('portal_videos').delete().eq('id', videoId);
   if (result.error) {
     window.App.showToast(`No se pudo eliminar: ${portalErrorMessage(result.error)}`, 'error');
     return;
   }
-  if (video.exercise_path) {
-    const removal = await client.storage.from(PORTAL_BUCKET).remove([video.exercise_path]);
-    if (removal.error) window.App.showToast('Vídeo eliminado, pero no se pudo retirar el Excel del almacenamiento', 'error');
+  if (filePaths.length) {
+    const removal = await client.storage.from(PORTAL_BUCKET).remove(filePaths);
+    if (removal.error) window.App.showToast(`Vídeo eliminado, pero no se pudieron retirar todos los archivos: ${portalErrorMessage(removal.error)}`, 'error');
   }
   await loadAdminVideos();
   window.App.showToast('Vídeo eliminado', 'success');
@@ -721,6 +757,19 @@ window.App.initVideoEvents = function() {
   });
   document.getElementById('videos-admin-login-form').addEventListener('submit', signInVideoAdmin);
   document.getElementById('video-form').addEventListener('submit', saveVideo);
+  document.getElementById('video-exercise-file').addEventListener('change', event => {
+    const videoId = document.getElementById('video-id').value;
+    const existingFiles = portalVideos.find(video => video.id === videoId)?.files || [];
+    const selectedFiles = Array.from(event.currentTarget.files);
+    const messages = [];
+    if (existingFiles.length) {
+      messages.push(`Archivos actuales: ${existingFiles.map(file => file.file_name).join(', ')}.`);
+    }
+    if (selectedFiles.length) {
+      messages.push(`Se añadirán: ${selectedFiles.map(file => file.name).join(', ')}.`);
+    }
+    document.getElementById('video-current-file').textContent = messages.join(' ') || 'No hay archivos adjuntos.';
+  });
   document.getElementById('btn-video-cancel-edit').addEventListener('click', resetVideoForm);
   document.getElementById('btn-sync-portal-students').addEventListener('click', syncPortalStudents);
   document.getElementById('btn-refresh-portal-activity').addEventListener('click', async () => {

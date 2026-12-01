@@ -79,7 +79,7 @@ async function linkStudentProfile() {
 
 async function loadStudentContent(previewGroupId = '') {
   const isPreview = Boolean(previewGroupId);
-  const [groupsResult, videosResult, submissionsResult] = await Promise.all([
+  const [groupsResult, videosResult, submissionsResult, videoFilesResult] = await Promise.all([
     client.from('portal_groups').select('id,name,enabled').order('name'),
     client.from('portal_videos')
       .select('id,group_id,title,class_date,has_exercise,exercise_filename')
@@ -90,8 +90,13 @@ async function loadStudentContent(previewGroupId = '') {
       : client.from('student_submissions')
         .select('id,video_id,file_name,uploaded_at,grade,feedback,weekly_tutoring_requested')
         .order('uploaded_at', { ascending: false }),
+    client.from('portal_video_files')
+      .select(isPreview
+        ? 'id,video_id,file_name,file_kind,file_path'
+        : 'id,video_id,file_name,file_kind')
+      .order('created_at'),
   ]);
-  const error = groupsResult.error || videosResult.error || submissionsResult.error;
+  const error = groupsResult.error || videosResult.error || submissionsResult.error || videoFilesResult.error;
   if (error) throw error;
 
   portalGroups = (groupsResult.data || []).filter(group => !isPreview || group.enabled);
@@ -107,13 +112,28 @@ async function loadStudentContent(previewGroupId = '') {
   if (secretsResult.error) throw secretsResult.error;
   const secretsByVideo = new Map((secretsResult.data || []).map(secret => [secret.video_id, secret]));
   const groupIdsByVideo = new Map();
+  const filesByVideo = new Map();
   (videoGroupsResult.data || []).forEach(({ video_id: videoId, group_id: groupId }) => {
     if (!groupIdsByVideo.has(videoId)) groupIdsByVideo.set(videoId, []);
     groupIdsByVideo.get(videoId).push(groupId);
   });
+  (videoFilesResult.data || []).forEach(file => {
+    if (!videoIds.includes(file.video_id)) return;
+    if (!filesByVideo.has(file.video_id)) filesByVideo.set(file.video_id, []);
+    filesByVideo.get(file.video_id).push(file);
+  });
   portalVideos = (videosResult.data || []).map(video => ({
     ...video,
     ...secretsByVideo.get(video.id),
+    files: filesByVideo.get(video.id) || (
+      video.has_exercise
+        ? [{
+          id: null,
+          file_name: video.exercise_filename || 'Material de ejercicios',
+          file_kind: /\.pdf$/i.test(video.exercise_filename || '') ? 'pdf' : 'excel',
+        }]
+        : []
+    ),
     group_ids: groupIdsByVideo.get(video.id) || [video.group_id],
   }));
   portalPasswords = isPreview
@@ -203,7 +223,7 @@ function renderStudentVideo(video) {
       </div>
       <div class="video-actions">
         <button class="button primary" type="button" data-open-video="${escapeHtml(video.id)}">Abrir vídeo</button>
-        ${video.has_exercise ? `<button class="button secondary" type="button" data-download-exercise="${escapeHtml(video.id)}">Descargar ${escapeHtml(video.exercise_filename || 'Excel de ejercicios')}</button>` : ''}
+        ${video.files.map(file => `<button class="button secondary" type="button" data-download-exercise="${escapeHtml(video.id)}" data-video-file="${escapeHtml(file.id || '')}">Descargar ${file.file_kind === 'pdf' ? 'PDF' : 'Excel'}: ${escapeHtml(file.file_name)}</button>`).join('')}
       </div>
       ${!isAdminPreview && submissions.length
     ? '<p class="submission-sent" role="status">Ya has enviado un ejercicio para esta clase. No hace falta volver a entregarlo.</p>'
@@ -271,15 +291,16 @@ async function openVideo(videoId) {
   }
 }
 
-async function downloadFile(action, id) {
+async function downloadFile(action, id, fileId = '') {
   if (isAdminPreview && action === 'exercise') {
     const video = portalVideos.find(item => item.id === id);
-    if (!video?.exercise_path) {
-      setMessage('portal-content-message', 'Este vídeo no tiene un Excel adjunto.', true);
+    const file = video?.files.find(item => item.id === fileId) || (fileId ? null : video?.files[0]);
+    if (!file?.file_path) {
+      setMessage('portal-content-message', 'No se encontró el archivo adjunto para descargar.', true);
       return;
     }
     const { data, error } = await client.storage.from(FILE_BUCKET)
-      .createSignedUrl(video.exercise_path, 300, { download: video.exercise_filename || 'ejercicios.xlsx' });
+      .createSignedUrl(file.file_path, 300, { download: file.file_name });
     if (error) {
       setMessage('portal-content-message', `No se pudo preparar la descarga: ${error.message}`, true);
       return;
@@ -291,7 +312,7 @@ async function downloadFile(action, id) {
   try {
     const data = await callAccessFunction(action === 'submission'
       ? { action, submission_id: id }
-      : { action: 'exercise', video_id: id });
+      : { action: 'exercise', video_id: id, file_id: fileId || undefined });
     if (!data.url) throw new Error('No se pudo preparar la descarga.');
     if (popup) popup.location.replace(data.url);
     else window.location.assign(data.url);
@@ -485,7 +506,7 @@ async function startPortal() {
     const exerciseButton = event.target.closest('[data-download-exercise]');
     const submissionButton = event.target.closest('[data-download-submission]');
     if (openButton) openVideo(openButton.dataset.openVideo);
-    if (exerciseButton) downloadFile('exercise', exerciseButton.dataset.downloadExercise);
+    if (exerciseButton) downloadFile('exercise', exerciseButton.dataset.downloadExercise, exerciseButton.dataset.videoFile);
     if (submissionButton) downloadFile('submission', submissionButton.dataset.downloadSubmission);
   });
   document.getElementById('portal-video-list').addEventListener('submit', submitExercise);
