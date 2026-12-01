@@ -518,6 +518,9 @@ async function startPortal() {
       setPortalState('denied');
       document.querySelector('#portal-preview-denied p').textContent =
         `No se pudo cargar la vista previa: ${error.message || 'error desconocido'}`;
+    } else if (currentUser) {
+      setPortalState('content');
+      setMessage('portal-content-message', error.message || 'No se pudo cargar el contenido del portal.', true);
     } else {
       setPortalState('login');
       setMessage('portal-login-message', error.message || 'No se pudo cargar el portal.', true);
