@@ -210,6 +210,22 @@ body {
   font-size: 0.95rem;
 }
 
+.portal-accounts-card { padding: 12px 16px; }
+.portal-accounts-card summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  cursor: pointer;
+  color: var(--gray-700);
+  font-size: 0.9rem;
+  list-style-position: inside;
+}
+.portal-accounts-card summary span { color: var(--gray-500); font-size: 0.75rem; }
+.portal-accounts-card[open] summary { margin-bottom: 10px; }
+.submission-filter { display: flex; align-items: center; gap: 8px; margin: 8px 0 12px; color: var(--gray-600); font-size: 0.8rem; }
+.submission-filter select { max-width: 220px; }
+
 .videos-admin-nav {
   display: flex;
   flex-wrap: wrap;
@@ -262,6 +278,7 @@ body {
 .video-admin-card .form-hint { margin: 3px 0 0; }
 .video-admin-file-list { margin: 6px 0 0; padding-left: 18px; color: var(--gray-600); font-size: 0.78rem; }
 .tutoring-request-badge { display: inline-block; margin-top: 5px; color: #6d28d9; }
+.submission-archived-badge { display: inline-block; margin-top: 5px; color: var(--gray-600); }
 .video-admin-actions { justify-content: flex-start; flex-wrap: wrap; }
 .video-submission-card { display: flex; flex-direction: column; gap: 10px; }
 .video-submission-heading { display: flex; flex-direction: column; gap: 3px; }

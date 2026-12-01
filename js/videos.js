@@ -5,6 +5,8 @@ const MAX_EXERCISE_SIZE = 25 * 1024 * 1024;
 let portalClient = null;
 let portalAdminUser = null;
 let portalVideos = [];
+let videoSubmissions = [];
+let portalAdminGroups = [];
 
 window.App.isPortalAdmin = false;
 
@@ -115,8 +117,10 @@ async function loadAdminVideos() {
   const error = groupsResult.error || videosResult.error || videoGroupsResult.error || secretsResult.error
     || videoFilesResult.error || submissionsResult.error || activityResult.error;
   if (error) throw error;
+  videoSubmissions = submissionsResult.data || [];
 
   const groups = groupsResult.data || [];
+  portalAdminGroups = groups;
   const previewGroupSelect = document.getElementById('portal-preview-group');
   const selectedPreviewGroup = previewGroupSelect.value;
   const activeGroups = groups.filter(group => group.enabled);
@@ -168,8 +172,8 @@ async function loadAdminVideos() {
     : '<option value="">Sin grupos sincronizados</option>';
 
   renderAdminVideos(portalVideos, groups);
-  renderVideoSubmissions(submissionsResult.data || [], groups);
-  renderWeeklyTutoringRequests(submissionsResult.data || [], groups);
+  renderVideoSubmissions(videoSubmissions, groups);
+  renderWeeklyTutoringRequests(videoSubmissions, groups);
   renderPortalActivity(activityResult.data || [], groups);
 }
 
@@ -223,41 +227,66 @@ function renderAdminVideos(videos, groups) {
 
 function renderVideoSubmissions(submissions, groups) {
   const list = document.getElementById('video-submissions-list');
+  const filter = document.getElementById('video-submissions-filter').value;
   if (submissions.length === 0) {
     list.innerHTML = '<p class="form-hint">Todavía no se han entregado ejercicios.</p>';
+    return;
+  }
+  const visibleSubmissions = submissions.filter(submission => {
+    const archived = Boolean(submission.archived_at);
+    if (filter === 'archived') return archived;
+    if (archived) return false;
+    if (filter === 'pending') return submission.grade === null;
+    if (filter === 'graded') return submission.grade !== null;
+    return true;
+  });
+  if (!visibleSubmissions.length) {
+    const emptyMessages = {
+      all: 'No hay entregas activas.',
+      pending: 'No hay entregas pendientes de calificar.',
+      graded: 'No hay entregas calificadas.',
+      archived: 'No hay entregas archivadas.',
+    };
+    list.innerHTML = `<p class="form-hint">${emptyMessages[filter] || emptyMessages.all}</p>`;
     return;
   }
   const students = new Map(window.App.state.students.map(student => [student.id, student]));
   const videos = new Map(portalVideos.map(video => [video.id, video]));
   const groupNames = new Map(groups.map(group => [group.id, group.name]));
-  list.innerHTML = submissions.map(submission => {
+  list.innerHTML = visibleSubmissions.map(submission => {
     const student = students.get(submission.student_id);
     const video = videos.get(submission.video_id);
+    const isArchived = Boolean(submission.archived_at);
     return `
       <form class="card video-submission-card" data-grade-submission="${window.App.escHtml(submission.id)}">
         <div class="video-submission-heading">
           <strong>${window.App.escHtml(student?.name || 'Alumno no encontrado')}</strong>
           <span>${window.App.escHtml(video?.title || 'Vídeo eliminado')} · ${window.App.escHtml((video?.group_ids || []).map(id => groupNames.get(id) || 'Grupo eliminado').join(', '))}</span>
           <small>${window.App.fmtDate(submission.uploaded_at?.slice(0, 10) || '')} · ${window.App.escHtml(submission.file_name)}</small>
+          ${isArchived ? '<strong class="submission-archived-badge">Archivada</strong>' : ''}
           ${submission.weekly_tutoring_requested ? '<strong class="tutoring-request-badge">Solicita plaza en la tutoría semanal</strong>' : ''}
         </div>
         <div class="video-admin-actions">
           <button type="button" class="btn btn-sm btn-secondary" data-download-submission="${window.App.escHtml(submission.id)}">Descargar ejercicio</button>
-          <label class="grade-field">Nota
+          ${isArchived
+            ? `<button type="button" class="btn btn-sm btn-secondary" data-restore-submission="${window.App.escHtml(submission.id)}">Restaurar</button>`
+            : `<button type="button" class="btn btn-sm btn-secondary" data-archive-submission="${window.App.escHtml(submission.id)}">Archivar</button>`}
+          <button type="button" class="btn btn-sm btn-danger" data-delete-submission="${window.App.escHtml(submission.id)}">Eliminar</button>
+          ${isArchived ? '' : `<label class="grade-field">Nota
             <input name="grade" type="number" min="0" max="10" step="0.1" value="${submission.grade ?? ''}" placeholder="0-10" />
-          </label>
+          </label>`}
         </div>
-        <label class="form-group">Correcciones / comentarios
+        ${isArchived ? '' : `<label class="form-group">Correcciones / comentarios
           <textarea name="feedback" rows="2" maxlength="4000">${window.App.escHtml(submission.feedback || '')}</textarea>
         </label>
-        <button class="btn btn-sm btn-primary" type="submit">Guardar calificación</button>
+        <button class="btn btn-sm btn-primary" type="submit">Guardar calificación</button>`}
       </form>`;
   }).join('');
 }
 
 function renderWeeklyTutoringRequests(submissions, groups) {
   const list = document.getElementById('weekly-tutoring-requests-list');
-  const requests = submissions.filter(submission => submission.weekly_tutoring_requested);
+  const requests = submissions.filter(submission => submission.weekly_tutoring_requested && !submission.archived_at);
   if (!requests.length) {
     list.innerHTML = '<p class="form-hint">Todavía no hay solicitudes de tutoría.</p>';
     return;
@@ -619,6 +648,52 @@ async function downloadSubmission(submissionId) {
   window.open(signed.data.signedUrl, '_blank', 'noopener,noreferrer');
 }
 
+async function setSubmissionArchived(submissionId, shouldArchive) {
+  const { error } = await getPortalClient().rpc('portal_set_submission_archived', {
+    target_submission_id: submissionId,
+    should_archive: shouldArchive,
+  });
+  if (error) {
+    window.App.showToast(`No se pudo ${shouldArchive ? 'archivar' : 'restaurar'} la entrega: ${portalErrorMessage(error)}`, 'error');
+    return;
+  }
+  try {
+    await loadAdminVideos();
+    window.App.showToast(shouldArchive ? 'Entrega archivada' : 'Entrega restaurada', 'success');
+  } catch (error) {
+    window.App.showToast(`La entrega se actualizó, pero no se pudo refrescar el listado: ${portalErrorMessage(error)}`, 'error');
+  }
+}
+
+async function deleteSubmission(submissionId) {
+  const submission = videoSubmissions.find(item => item.id === submissionId);
+  if (!submission) return;
+  const student = window.App.state.students.find(item => item.id === submission.student_id);
+  const video = portalVideos.find(item => item.id === submission.video_id);
+  const label = `${student?.name || 'este alumno'} · ${video?.title || 'este vídeo'} · ${submission.file_name}`;
+  if (!window.confirm(`¿Eliminar permanentemente la entrega de ${label}? Esta acción no se puede deshacer.`)) return;
+
+  const client = getPortalClient();
+  const result = await client.from('student_submissions')
+    .delete().eq('id', submissionId).select('file_path').single();
+  if (result.error) {
+    window.App.showToast(`No se pudo eliminar la entrega: ${portalErrorMessage(result.error)}`, 'error');
+    return;
+  }
+  const removal = await client.storage.from(PORTAL_BUCKET).remove([result.data.file_path]);
+  try {
+    await loadAdminVideos();
+  } catch (error) {
+    window.App.showToast(`La entrega se eliminó, pero no se pudo refrescar el listado: ${portalErrorMessage(error)}`, 'error');
+    return;
+  }
+  if (removal.error) {
+    window.App.showToast(`La entrega se eliminó, pero no se pudo borrar su archivo de Storage: ${portalErrorMessage(removal.error)}`, 'error');
+    return;
+  }
+  window.App.showToast('Entrega y archivo eliminados', 'success');
+}
+
 async function saveSubmissionGrade(event) {
   event.preventDefault();
   const form = event.target;
@@ -637,7 +712,12 @@ async function saveSubmissionGrade(event) {
     window.App.showToast(`No se pudo guardar la corrección: ${portalErrorMessage(result.error)}`, 'error');
     return;
   }
-  window.App.showToast('Calificación guardada', 'success');
+  try {
+    await loadAdminVideos();
+    window.App.showToast('Calificación guardada', 'success');
+  } catch (error) {
+    window.App.showToast(`Calificación guardada, pero no se pudo actualizar el listado: ${portalErrorMessage(error)}`, 'error');
+  }
 }
 
 async function signInVideoAdmin(event) {
@@ -824,6 +904,15 @@ window.App.initVideoEvents = function() {
   document.getElementById('video-submissions-list').addEventListener('click', event => {
     const downloadButton = event.target.closest('[data-download-submission]');
     if (downloadButton) downloadSubmission(downloadButton.dataset.downloadSubmission);
+    const archiveButton = event.target.closest('[data-archive-submission]');
+    if (archiveButton) setSubmissionArchived(archiveButton.dataset.archiveSubmission, true);
+    const restoreButton = event.target.closest('[data-restore-submission]');
+    if (restoreButton) setSubmissionArchived(restoreButton.dataset.restoreSubmission, false);
+    const deleteButton = event.target.closest('[data-delete-submission]');
+    if (deleteButton) deleteSubmission(deleteButton.dataset.deleteSubmission);
+  });
+  document.getElementById('video-submissions-filter').addEventListener('change', () => {
+    renderVideoSubmissions(videoSubmissions, portalAdminGroups);
   });
   document.getElementById('video-submissions-list').addEventListener('submit', saveSubmissionGrade);
 };
