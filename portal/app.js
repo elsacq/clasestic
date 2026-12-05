@@ -383,7 +383,7 @@ async function submitExercise(event) {
     let notificationError = '';
     try {
       const notification = await client.functions.invoke('notify-submission', {
-        body: { submission_id: submissionId },
+        body: { action: 'submission', submission_id: submissionId },
       });
       if (notification.error) notificationError = await functionErrorMessage(notification.error);
     } catch (error) {
