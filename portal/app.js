@@ -147,7 +147,7 @@ async function loadStudentContent(previewGroupId = '') {
     if (passwordError) {
       portalPasswordLoadError = await functionErrorMessage(passwordError);
     } else {
-      portalPasswords = new Map((data?.passwords || []).map(item => [item.video_id, item.password || null]));
+      portalPasswords = new Map((data?.passwords || []).map(item => [item.video_id, item.video_password || null]));
     }
     portalVideos.forEach(video => {
       if (!portalPasswords.has(video.id)) portalPasswords.set(video.id, null);
