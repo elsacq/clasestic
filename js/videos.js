@@ -883,6 +883,7 @@ window.App.initVideoEvents = function() {
     }
     const previewUrl = new URL('portal/index.html', window.location.href);
     previewUrl.searchParams.set('preview_group', groupId);
+    previewUrl.searchParams.set('preview_ui', '20261208-2');
     window.open(previewUrl.href, '_blank', 'noopener');
   });
   document.getElementById('btn-videos-admin-logout').addEventListener('click', async () => {
