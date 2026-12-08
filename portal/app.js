@@ -178,22 +178,62 @@ async function loadStudentContent(previewGroupId = '') {
 
 function renderStudentVideos() {
   const selectedGroup = document.getElementById('portal-group-filter').value;
+  const exerciseFilter = document.getElementById('portal-exercise-filter').value;
   const groups = selectedGroup
     ? portalGroups.filter(group => group.id === selectedGroup)
     : portalGroups;
   const list = document.getElementById('portal-video-list');
-  if (!portalVideos.length) {
+  if (!portalVideos.length && !isAdminPreview) {
     list.innerHTML = '<div class="no-videos">Todavía no hay vídeos visibles para tus grupos.</div>';
     return;
   }
   const visibleVideos = portalVideos.filter(video => !selectedGroup || video.group_ids.includes(selectedGroup));
-  if (!visibleVideos.length) {
-    list.innerHTML = '<div class="no-videos">No hay vídeos visibles para este grupo.</div>';
+  const filteredVideos = visibleVideos.filter(video => {
+    const hasSubmission = portalSubmissions.some(item => item.video_id === video.id);
+    if (exerciseFilter === 'pending') return !hasSubmission && (video.has_exercise || video.files.length > 0);
+    if (exerciseFilter === 'submitted') return hasSubmission;
+    return true;
+  });
+  const demoGroupId = selectedGroup || portalGroups[0]?.id;
+  const demoExercises = isAdminPreview && demoGroupId
+    ? [
+      {
+        id: 'preview-demo-pending',
+        class_date: '2026-12-05',
+        title: 'Ejemplo ficticio: ejercicios de Excel',
+        status: 'pending',
+      },
+      {
+        id: 'preview-demo-graded-a',
+        class_date: '2026-12-03',
+        title: 'Ejemplo ficticio: fórmulas',
+        status: 'graded',
+        grade: 8.5,
+        feedback: 'Buen trabajo. Revisa el formato de las celdas.',
+      },
+      {
+        id: 'preview-demo-graded-b',
+        class_date: '2026-12-01',
+        title: 'Ejemplo ficticio: gráficos',
+        status: 'graded',
+        grade: 6,
+        feedback: 'Correcto; puedes mejorar las etiquetas del gráfico.',
+      },
+    ].filter(exercise => exerciseFilter === 'all'
+      || (exerciseFilter === 'pending' && exercise.status === 'pending')
+      || (exerciseFilter === 'submitted' && exercise.status === 'graded'))
+    : [];
+  if (!filteredVideos.length && !demoExercises.length) {
+    list.innerHTML = exerciseFilter === 'pending'
+      ? '<div class="no-videos">No hay ejercicios pendientes de entregar.</div>'
+      : exerciseFilter === 'submitted'
+        ? '<div class="no-videos">Todavía no hay ejercicios entregados.</div>'
+        : '<div class="no-videos">No hay vídeos visibles para este grupo.</div>';
     return;
   }
   const groupNames = new Map(groups.map(group => [group.id, group.name]));
   const groupedVideos = new Map();
-  visibleVideos.forEach(video => {
+  filteredVideos.forEach(video => {
     const assignedGroups = video.group_ids.filter(groupId => groupNames.has(groupId)).sort();
     const groupKey = assignedGroups.join('|');
     if (!groupedVideos.has(groupKey)) groupedVideos.set(groupKey, { groupIds: assignedGroups, videos: [] });
@@ -203,7 +243,26 @@ function renderStudentVideos() {
     <section>
       <h3 class="group-heading">${escapeHtml(groupIds.map(groupId => groupNames.get(groupId)).join(', ') || 'Grupo')}</h3>
       ${videos.map(video => renderStudentVideo(video)).join('')}
-    </section>`).join('');
+    </section>`).join('') + (demoExercises.length
+      ? `<section class="preview-demo-section">
+          <h3 class="group-heading">Ejemplos de entregas (datos ficticios)</h3>
+          ${demoExercises.map(renderPreviewDemoExercise).join('')}
+        </section>`
+      : '');
+}
+
+function renderPreviewDemoExercise(exercise) {
+  const result = exercise.status === 'pending'
+    ? '<span class="exercise-demo-status pending">Pendiente de entregar</span>'
+    : `<span class="exercise-demo-status graded">Entregado · Nota: ${exercise.grade}/10</span>
+       <p class="submission-feedback">${escapeHtml(exercise.feedback)}</p>`;
+  return `
+    <article class="video-card preview-demo-card">
+      <div class="video-date">${fileDate(exercise.class_date)}</div>
+      <h4>${escapeHtml(exercise.title)}</h4>
+      <div class="video-meta">${result}</div>
+      <p class="preview-demo-caption">Ejemplo ficticio: no corresponde a una entrega real.</p>
+    </article>`;
 }
 
 function renderStudentVideo(video) {
@@ -501,6 +560,7 @@ async function startPortal() {
     setPortalState('login');
   });
   document.getElementById('portal-group-filter').addEventListener('change', renderStudentVideos);
+  document.getElementById('portal-exercise-filter').addEventListener('change', renderStudentVideos);
   document.getElementById('portal-video-list').addEventListener('click', event => {
     const openButton = event.target.closest('[data-open-video]');
     const exerciseButton = event.target.closest('[data-download-exercise]');

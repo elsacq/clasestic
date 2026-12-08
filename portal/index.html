@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Vídeos y ejercicios · Academia TIC</title>
-  <link rel="stylesheet" href="styles.css?v=20261201-1" />
+  <link rel="stylesheet" href="styles.css?v=20261208-1" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js?v=20261125"></script>
 </head>
@@ -35,7 +35,7 @@
       <a class="button secondary" href="../">Volver a gestión</a>
     </section>
     <section id="portal-content" class="hidden">
-      <p id="portal-preview-notice" class="preview-notice hidden">Vista previa de administración: estás viendo el portal como alumno de este grupo. No se mostrarán ni se enviarán entregas.</p>
+      <p id="portal-preview-notice" class="preview-notice hidden">Vista previa de administración: los ejemplos de entregas y notas son ficticios. No se mostrarán ni se enviarán entregas reales.</p>
       <div class="welcome-row">
         <div>
           <h2 id="portal-welcome">Tus clases</h2>
@@ -46,11 +46,18 @@
             <option value="">Todos mis grupos</option>
           </select>
         </label>
+        <label class="exercise-filter">Ejercicios
+          <select id="portal-exercise-filter">
+            <option value="all">Todos</option>
+            <option value="pending">Pendientes de entregar</option>
+            <option value="submitted">Entregados y notas</option>
+          </select>
+        </label>
       </div>
       <p id="portal-content-message" class="message hidden" role="status"></p>
       <div id="portal-video-list"></div>
     </section>
   </main>
-  <script src="app.js?v=20261206-1"></script>
+  <script src="app.js?v=20261208-1"></script>
 </body>
 </html>
