@@ -214,15 +214,24 @@ function renderAdminVideos(videos, groups) {
       <div>
         <h3>${window.App.escHtml(video.title)}</h3>
         <p class="form-hint">${window.App.escHtml(video.group_ids.map(id => groupNames.get(id) || 'Grupo eliminado').join(', '))} · ${window.App.fmtDate(video.class_date)} · ${video.visible ? 'Visible' : 'Oculto'}</p>
-        ${video.files.length
-          ? `<ul class="video-admin-file-list">${video.files.map(file => `<li>${window.App.escHtml(file.file_name)}${file.file_kind === 'pdf' ? ' · PDF' : ' · Excel'}</li>`).join('')}</ul>`
-          : '<p class="form-hint">Sin archivos adjuntos</p>'}
+        ${renderCurrentVideoFiles(video)}
       </div>
       <div class="video-admin-actions">
         <button class="btn btn-sm btn-secondary" type="button" data-edit-video="${window.App.escHtml(video.id)}">Editar</button>
         <button class="btn btn-sm btn-danger" type="button" data-delete-video="${window.App.escHtml(video.id)}">Eliminar</button>
       </div>
     </article>`).join('');
+}
+
+function renderCurrentVideoFiles(video) {
+  if (!video.files.length) return '<p class="form-hint">Sin archivos adjuntos</p>';
+  return `<ul class="video-admin-file-list">${video.files.map(file => `
+    <li>
+      <span>${window.App.escHtml(file.file_name)}${file.file_kind === 'pdf' ? ' · PDF' : file.file_kind === 'zip' ? ' · ZIP' : ' · Excel'}</span>
+      <button class="btn btn-sm btn-danger" type="button"
+        data-remove-video-file="${window.App.escHtml(file.id || 'legacy')}"
+        data-remove-video-id="${window.App.escHtml(video.id)}">Quitar</button>
+    </li>`).join('')}</ul>`;
 }
 
 function renderVideoSubmissions(submissions, groups) {
@@ -387,12 +396,69 @@ function editVideo(videoId) {
   document.getElementById('video-password').value = video.video_password || '';
   document.getElementById('video-visible').checked = video.visible;
   document.getElementById('video-exercise-file').value = '';
-  document.getElementById('video-current-file').textContent = video.files.length
-    ? `Archivos actuales: ${video.files.map(file => file.file_name).join(', ')}. Los nuevos archivos que selecciones se añadirán sin reemplazar estos.`
-    : 'No hay archivos adjuntos.';
+  renderEditVideoFiles(video);
   document.getElementById('video-form-title').textContent = 'Editar vídeo';
   document.getElementById('btn-video-cancel-edit').classList.remove('hidden');
   document.getElementById('video-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderEditVideoFiles(video) {
+  const container = document.getElementById('video-current-file');
+  container.innerHTML = video.files.length
+    ? `<span>Archivos actuales. Puedes quitar los que no necesites; los archivos nuevos se añadirán a los que queden.</span>${renderCurrentVideoFiles(video)}`
+    : 'No hay archivos adjuntos.';
+}
+
+async function removeVideoAttachment(videoId, fileId) {
+  const video = portalVideos.find(item => item.id === videoId);
+  const file = video?.files.find(item => String(item.id || 'legacy') === fileId);
+  if (!video || !file) {
+    window.App.showToast('No se encontró el archivo adjunto. Actualiza la lista e inténtalo de nuevo.', 'error');
+    return;
+  }
+  if (!window.confirm(`¿Quitar "${file.file_name}" del vídeo "${video.title}"? Los alumnos dejarán de poder descargarlo.`)) return;
+
+  const client = getPortalClient();
+  let filePath;
+  if (file.id) {
+    const metadataRemoval = await client.rpc('portal_remove_video_file', {
+      target_file_id: file.id,
+    });
+    if (metadataRemoval.error) {
+      window.App.showToast(`No se pudo quitar el adjunto: ${portalErrorMessage(metadataRemoval.error)}`, 'error');
+      return;
+    }
+    filePath = metadataRemoval.data;
+  } else {
+    const legacyRemoval = await client.rpc('portal_remove_legacy_video_file', {
+      target_video_id: videoId,
+    });
+    if (legacyRemoval.error) {
+      window.App.showToast(`No se pudo quitar el adjunto: ${portalErrorMessage(legacyRemoval.error)}`, 'error');
+      return;
+    }
+    filePath = legacyRemoval.data;
+  }
+  if (!filePath) {
+    window.App.showToast('El adjunto se quitó de la lista, pero no se pudo determinar su ruta de almacenamiento.', 'error');
+    return;
+  }
+  const storageRemoval = await client.storage.from(PORTAL_BUCKET).remove([filePath]);
+  if (storageRemoval.error) {
+    window.App.showToast(`El adjunto se quitó de la lista, pero no se pudo borrar del almacenamiento: ${portalErrorMessage(storageRemoval.error)}`, 'error');
+  } else {
+    window.App.showToast('Archivo adjunto eliminado', 'success');
+  }
+
+  try {
+    await loadAdminVideos();
+    const updatedVideo = portalVideos.find(item => item.id === videoId);
+    if (updatedVideo && document.getElementById('video-id').value === videoId) {
+      renderEditVideoFiles(updatedVideo);
+    }
+  } catch (error) {
+    window.App.showToast(`El adjunto se quitó, pero no se pudo actualizar la lista: ${portalErrorMessage(error)}`, 'error');
+  }
 }
 
 function validateVideoUrl(value) {
@@ -442,7 +508,9 @@ function getSafeFileName(fileName) {
 }
 
 function getVideoFileKind(fileName) {
-  return /\.pdf$/i.test(fileName) ? 'pdf' : 'excel';
+  if (/\.pdf$/i.test(fileName)) return 'pdf';
+  if (/\.zip$/i.test(fileName)) return 'zip';
+  return 'excel';
 }
 
 async function removeUploadedFiles(client, files) {
@@ -468,10 +536,10 @@ async function saveVideo(event) {
     return;
   }
   const invalidFile = files.find(file =>
-    !/\.(xlsx|xls|pdf)$/i.test(file.name) || file.size > MAX_EXERCISE_SIZE
+    !/\.(xlsx|xls|pdf|zip)$/i.test(file.name) || file.size > MAX_EXERCISE_SIZE
   );
   if (invalidFile) {
-    window.App.showToast(`"${invalidFile.name}" no es un Excel o PDF válido de hasta 25 MB`, 'error');
+    window.App.showToast(`"${invalidFile.name}" no es un Excel, PDF o ZIP válido de hasta 25 MB`, 'error');
     return;
   }
   const groupIds = Array.from(document.getElementById('video-groups').selectedOptions, option => option.value);
@@ -837,6 +905,26 @@ window.App.initVideoEvents = function() {
   });
   document.getElementById('videos-admin-login-form').addEventListener('submit', signInVideoAdmin);
   document.getElementById('video-form').addEventListener('submit', saveVideo);
+  document.getElementById('videos-admin-list').addEventListener('click', event => {
+    const button = event.target.closest('[data-remove-video-file]');
+    if (!button) return;
+    button.disabled = true;
+    removeVideoAttachment(button.dataset.removeVideoId, button.dataset.removeVideoFile)
+      .catch(error => window.App.showToast(`No se pudo quitar el adjunto: ${portalErrorMessage(error)}`, 'error'))
+      .finally(() => {
+        if (button.isConnected) button.disabled = false;
+      });
+  });
+  document.getElementById('video-current-file').addEventListener('click', event => {
+    const button = event.target.closest('[data-remove-video-file]');
+    if (!button) return;
+    button.disabled = true;
+    removeVideoAttachment(button.dataset.removeVideoId, button.dataset.removeVideoFile)
+      .catch(error => window.App.showToast(`No se pudo quitar el adjunto: ${portalErrorMessage(error)}`, 'error'))
+      .finally(() => {
+        if (button.isConnected) button.disabled = false;
+      });
+  });
   document.getElementById('video-exercise-file').addEventListener('change', event => {
     const videoId = document.getElementById('video-id').value;
     const existingFiles = portalVideos.find(video => video.id === videoId)?.files || [];

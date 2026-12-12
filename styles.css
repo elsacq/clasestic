@@ -277,6 +277,8 @@ body {
 .video-admin-card h3 { margin: 0; color: var(--gray-800); font-size: 0.9rem; }
 .video-admin-card .form-hint { margin: 3px 0 0; }
 .video-admin-file-list { margin: 6px 0 0; padding-left: 18px; color: var(--gray-600); font-size: 0.78rem; }
+.video-admin-file-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 0; }
+.video-admin-file-list .btn { flex: 0 0 auto; }
 .tutoring-request-badge { display: inline-block; margin-top: 5px; color: #6d28d9; }
 .submission-archived-badge { display: inline-block; margin-top: 5px; color: var(--gray-600); }
 .video-admin-actions { justify-content: flex-start; flex-wrap: wrap; }

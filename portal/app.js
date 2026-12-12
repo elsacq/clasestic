@@ -130,7 +130,9 @@ async function loadStudentContent(previewGroupId = '') {
         ? [{
           id: null,
           file_name: video.exercise_filename || 'Material de ejercicios',
-          file_kind: /\.pdf$/i.test(video.exercise_filename || '') ? 'pdf' : 'excel',
+          file_kind: /\.pdf$/i.test(video.exercise_filename || '')
+            ? 'pdf'
+            : /\.zip$/i.test(video.exercise_filename || '') ? 'zip' : 'excel',
         }]
         : []
     ),
@@ -282,7 +284,7 @@ function renderStudentVideo(video) {
       </div>
       <div class="video-actions">
         <button class="button primary" type="button" data-open-video="${escapeHtml(video.id)}">Abrir vídeo</button>
-        ${video.files.map(file => `<button class="button secondary" type="button" data-download-exercise="${escapeHtml(video.id)}" data-video-file="${escapeHtml(file.id || '')}">Descargar ${file.file_kind === 'pdf' ? 'PDF' : 'Excel'}: ${escapeHtml(file.file_name)}</button>`).join('')}
+        ${video.files.map(file => `<button class="button secondary" type="button" data-download-exercise="${escapeHtml(video.id)}" data-video-file="${escapeHtml(file.id || '')}">Descargar ${file.file_kind === 'pdf' ? 'PDF' : file.file_kind === 'zip' ? 'ZIP' : 'Excel'}: ${escapeHtml(file.file_name)}</button>`).join('')}
       </div>
       ${!isAdminPreview && submissions.length
     ? '<p class="submission-sent" role="status">Ya has enviado un ejercicio para esta clase. No hace falta volver a entregarlo.</p>'
