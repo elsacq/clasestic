@@ -1336,12 +1336,39 @@ window.App.markReceiptAsPaid = function(studentId, receiptId) {
 }
 
 // Issued invoices list: edit the issue date and mark as sent.
+function invoiceCsvEscape(value) {
+  let text = String(value ?? '');
+  if (/^[\t\r ]*[=+\-@]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function populateInvoiceExportFilters(rows) {
+  const yearSelect = document.getElementById('invoice-export-year');
+  const quarterSelect = document.getElementById('invoice-export-quarter');
+  const selectedYear = yearSelect.value;
+  const currentYear = String(new Date().getFullYear());
+  const years = [...new Set([
+    currentYear,
+    ...rows.map(({ r }) => String(r.invoice.issueDate || '').slice(0, 4)).filter(year => /^\d{4}$/.test(year)),
+  ])].sort((a, b) => Number(b) - Number(a));
+
+  yearSelect.innerHTML = years.map(year =>
+    `<option value="${year}">${year}</option>`
+  ).join('');
+  yearSelect.value = years.includes(selectedYear) ? selectedYear : currentYear;
+  if (quarterSelect.dataset.initialized !== 'true') {
+    quarterSelect.value = String(Math.floor(new Date().getMonth() / 3) + 1);
+    quarterSelect.dataset.initialized = 'true';
+  }
+}
+
 function renderInvoicesList() {
   const rows = [];
   window.App.state.students.forEach(s => (s.receipts || []).forEach(r => {
     if (r.invoice) rows.push({ s, r });
   }));
   rows.sort((a, b) => a.r.invoice.number.localeCompare(b.r.invoice.number));
+  populateInvoiceExportFilters(rows);
   const el = document.getElementById('invoices-list');
   if (rows.length === 0) {
     el.innerHTML = '<p class="empty-state" style="padding:20px 0;text-align:center">No hay facturas emitidas</p>';
@@ -1444,6 +1471,55 @@ async function uploadMediaToWhatsApp(pdfBlob, filename) {
     body: formData
   });
   
+
+window.App.exportInvoicesCsv = function() {
+  const year = document.getElementById('invoice-export-year').value;
+  const quarter = Number(document.getElementById('invoice-export-quarter').value);
+  const rows = [];
+  window.App.state.students.forEach(s => (s.receipts || []).forEach(r => {
+    if (!r.invoice || !r.invoice.issueDate) return;
+    const [invoiceYear, invoiceMonth] = r.invoice.issueDate.split('-').map(Number);
+    if (invoiceYear !== Number(year) || Math.ceil(invoiceMonth / 3) !== quarter) return;
+    const concepts = getReceiptLineItems(s, r).map(item =>
+      `${item.typeLabel} · ${item.dateLabel}`
+    ).join(' | ');
+    rows.push({ s, r, concepts });
+  }));
+
+  if (!rows.length) {
+    window.App.showToast('No hay facturas emitidas en ese trimestre', 'info');
+    return;
+  }
+
+  rows.sort((a, b) => a.r.invoice.issueDate.localeCompare(b.r.invoice.issueDate)
+    || a.r.invoice.number.localeCompare(b.r.invoice.number));
+  const lines = [[
+    'Nº factura', 'Fecha de emisión', 'Alumno', 'Conceptos', 'Importe (€)', 'Estado de envío', 'Fecha de envío',
+  ].map(invoiceCsvEscape).join(';')];
+  rows.forEach(({ s, r, concepts }) => {
+    lines.push([
+      r.invoice.number,
+      r.invoice.issueDate,
+      s.name,
+      concepts,
+      (Number(r.amount) || 0).toFixed(2).replace('.', ','),
+      r.invoice.sentAt ? 'Enviada' : 'Pendiente de envío',
+      r.invoice.sentAt || '',
+    ].map(invoiceCsvEscape).join(';'));
+  });
+
+  const csv = `\ufeff${lines.join('\n')}`;
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `facturas_${year}_T${quarter}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  window.App.showToast(`CSV descargado: ${rows.length} facturas`, 'success');
+};
   if (!response.ok) {
     const error = await response.json();
     throw new Error(error.error?.message || 'Error uploading media');
@@ -1643,6 +1719,11 @@ window.App.initReceiptEvents = function() {
   const btnOpenInvoices = document.getElementById('btn-open-invoices');
   if (btnOpenInvoices) {
     btnOpenInvoices.addEventListener('click', window.App.openInvoices);
+  }
+
+  const btnExportInvoicesCsv = document.getElementById('btn-export-invoices-csv');
+  if (btnExportInvoicesCsv) {
+    btnExportInvoicesCsv.addEventListener('click', window.App.exportInvoicesCsv);
   }
 
   const filterStatus = document.getElementById('receipt-filter-status');
