@@ -1470,7 +1470,14 @@ async function uploadMediaToWhatsApp(pdfBlob, filename) {
     },
     body: formData
   });
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error?.message || 'Error uploading media');
+  }
   
+  const data = await response.json();
+  return data.id;
+}
 
 window.App.exportInvoicesCsv = function() {
   const year = document.getElementById('invoice-export-year').value;
@@ -1520,14 +1527,6 @@ window.App.exportInvoicesCsv = function() {
   URL.revokeObjectURL(url);
   window.App.showToast(`CSV descargado: ${rows.length} facturas`, 'success');
 };
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error?.message || 'Error uploading media');
-  }
-  
-  const data = await response.json();
-  return data.id; // Media ID
-}
 
 // Send WhatsApp message with document
 async function sendWhatsAppDocument(phone, mediaId, caption, filename) {
